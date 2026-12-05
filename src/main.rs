@@ -33,7 +33,7 @@ mod structure;
 use clap::Parser;
 use human_panic::setup_panic;
 use log::{debug, error, info, warn};
-use std::io::{ErrorKind, Read, stdin};
+use std::io::{self, ErrorKind, Read, Write, stdin};
 use std::path::{Path, PathBuf};
 use std::{env, fs, process::exit};
 
@@ -78,12 +78,18 @@ fn main() {
         );
     }
 
-    match convert::to_shell_source(&file_data, cli_options.shell) {
-        Ok(script) => print!("{script}"),
-        Err(err) => {
-            error!("{file_name}: {err}");
-            exit(exitcode::CONFIG);
-        }
+    let script = convert::to_shell_source(&file_data, cli_options.shell).unwrap_or_else(|err| {
+        error!("{file_name}: {}", err.message);
+        exit(err.code);
+    });
+    let mut stdout = io::stdout().lock();
+    if let Err(err) = stdout
+        .write_all(script.as_bytes())
+        .and_then(|()| stdout.flush())
+        && err.kind() != ErrorKind::BrokenPipe
+    {
+        error!("Could not write shell script: {err}");
+        exit(exitcode::IOERR);
     }
 }
 
@@ -157,6 +163,7 @@ fn get_file_path_default() -> PathBuf {
     // Spec: https://specifications.freedesktop.org/basedir-spec/basedir-spec-latest.html
     let xdg_config_home: PathBuf = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
         .unwrap_or_else(|| {
             dirs::home_dir()
                 .unwrap_or_else(|| {

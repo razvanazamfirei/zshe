@@ -92,6 +92,72 @@ fn explicit_inputs_override_config_environment_variable() {
     }
 }
 
+#[test]
+fn malformed_expansion_names_the_variable_and_unicode_position() {
+    let output = xshe()
+        .args([
+            "fish",
+            "--text",
+            "GOOD = true\nLINES = '''first\néé ${BAD!}'''",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(exitcode::DATAERR));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("LINES: Invalid character in shell variable at value line 2, column 9"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn closed_output_pipe_exits_successfully() {
+    let mut child = xshe()
+        .args(["fish", "--pipe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Close the reader before supplying input, so even a short script encounters a broken pipe.
+    drop(child.stdout.take().unwrap());
+    child.stdin.take().unwrap().write_all(b"OK = true").unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn default_file_uses_an_absolute_config_directory() {
+    use std::{fs, path::Path};
+    let home =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("xshe-home-{}", std::process::id()));
+    fs::create_dir(&home).unwrap();
+    for (location, value) in [(".config", "home"), ("relative", "override")] {
+        let dir = home.join(location);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("xshe.toml"), format!("SOURCE = '{value}'")).unwrap();
+    }
+    fs::write(home.join("xshe.toml"), "SOURCE = 'cwd'").unwrap();
+    let run = |xdg: &Path| {
+        stdout(
+            xshe()
+                .arg("bash")
+                .current_dir(&home)
+                .env("HOME", &home)
+                .env("XDG_CONFIG_HOME", xdg)
+                .output()
+                .unwrap(),
+        )
+    };
+    assert_eq!(run(Path::new("")), "export SOURCE='home'\n");
+    assert_eq!(run(Path::new("relative")), "export SOURCE='home'\n");
+    assert_eq!(run(&home.join("relative")), "export SOURCE='override'\n");
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[cfg(unix)]
 mod shells {
     use super::*;
@@ -105,13 +171,14 @@ mod shells {
         LEGACY = [['$BASE', 'last']]
     "#;
 
-    fn source(shell: &str, options: &[&str], inspect: &str) -> String {
-        let script = stdout(xshe().args([shell, "--text", CONFIG]).output().unwrap());
+    fn source(shell: &str, options: &[&str], config: &str, inspect: &str) -> String {
+        let script = stdout(xshe().args([shell, "--text", config]).output().unwrap());
         let output = Command::new(shell)
             .args(options)
             .arg("-c")
             .arg(format!("{script}\n{inspect}"))
             .env_remove("BASH_ENV")
+            .env("HOME", "/tmp/xshe's home")
             .env("SEARCH", "/a:/b")
             .output()
             .unwrap();
@@ -123,6 +190,7 @@ mod shells {
         let actual = source(
             "fish",
             &["--no-config"],
+            CONFIG,
             r#"
             printf '%s\0' (count $ITEMPATH) $ITEMPATH (count $SEARCH) $SEARCH $LEGACY
             sh -c 'printf "%s\0" "$ITEMPATH" "$SEARCH"'
@@ -156,8 +224,31 @@ mod shells {
             ("zsh", &["-f"][..]),
         ] {
             assert_eq!(
-                source(shell, options, inspect),
+                source(shell, options, CONFIG, inspect),
                 "two words:x:y::O'Brien:first\nsecond:\0/new dir:/a:/b\0initial\0",
+                "{shell}"
+            );
+        }
+    }
+
+    #[test]
+    fn home_expands_in_scalars_and_each_path_entry() {
+        let config = r#"
+            SUB = 'two words'
+            CURRENT = '~'
+            SEARCH = ['~', '~/quoted dir', '~/$SUB', '~/~literal', '\~']
+            AFTER_EMPTY = '$()~'
+        "#;
+        let inspect = r#"sh -c 'printf "%s\n" "$CURRENT" "$SEARCH" "$AFTER_EMPTY"'"#;
+        let home = "/tmp/xshe's home";
+        for (shell, options) in [
+            ("bash", &["--noprofile", "--norc"][..]),
+            ("zsh", &["-f"][..]),
+            ("fish", &["--no-config"][..]),
+        ] {
+            assert_eq!(
+                source(shell, options, config, inspect),
+                format!("{home}\n{home}:{home}/quoted dir:{home}/two words:{home}/~literal:~\n~\n"),
                 "{shell}"
             );
         }

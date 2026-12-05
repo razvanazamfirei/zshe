@@ -28,7 +28,6 @@ indexmap = { version = "2.1.0", features = ["serde"] }
 human-panic = "2"
 log = "0.4.20"
 env_logger = { version = "0.11", default-features = false, features = ["auto-color"] }
-colored = "3"
 dirs = "7"
 
 [dev-dependencies]

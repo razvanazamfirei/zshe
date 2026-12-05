@@ -39,6 +39,9 @@ eval "$(/path/to/xshe bash)"
 Set `XSHE_CONFIG` to change the default configuration file. An explicit
 `--file`, `--text`, or `--pipe` takes precedence.
 
+Without an override, xshe reads `$XDG_CONFIG_HOME/xshe.toml` when
+`XDG_CONFIG_HOME` is an absolute path. Otherwise it reads `~/.config/xshe.toml`.
+
 To specify a custom file that is not located at `~/.config/xshe.toml`, pass the `--file` option, like so:
 
 ```bash

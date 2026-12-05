@@ -22,8 +22,14 @@ use clap::ValueEnum;
 use crate::cli::Shell::{self, *};
 use crate::structure::{ConfigFile, EnvVariableOption, EnvVariableValue};
 
+#[derive(Debug)]
+pub(crate) struct RenderError {
+    pub(crate) code: i32,
+    pub(crate) message: String,
+}
+
 /// Render assignments in configuration order, then apply any legacy shell overrides.
-pub(crate) fn to_shell_source(config: &ConfigFile, shell: Shell) -> Result<String, String> {
+pub(crate) fn to_shell_source(config: &ConfigFile, shell: Shell) -> Result<String, RenderError> {
     let shell_name = shell.to_possible_value().expect("shell has a CLI name");
     let shell_name = shell_name.get_name();
     let mut output = String::new();
@@ -76,11 +82,14 @@ fn write_variable(
     shell: Shell,
     name: &str,
     value: &EnvVariableValue,
-) -> Result<(), String> {
+) -> Result<(), RenderError> {
     use EnvVariableValue::*;
 
     if !valid_name(name, shell) {
-        return Err(format!("invalid {shell:?} variable name {name:?}"));
+        return Err(RenderError {
+            code: exitcode::CONFIG,
+            message: format!("invalid {shell:?} variable name {name:?}"),
+        });
     }
     let start = output.len();
     match value {
@@ -92,6 +101,7 @@ fn write_variable(
                 (Bash | Zsh, false) => ("unset ", ""),
             };
             write!(output, "{prefix}{name}{suffix}").unwrap();
+            Ok(())
         }
         String(value) => write_assignment(output, shell, name, "", std::iter::once(value)),
         Path(paths) => write_assignment(output, shell, name, " --path", paths.iter()),
@@ -99,6 +109,10 @@ fn write_variable(
             write_assignment(output, shell, name, " --unpath", groups.iter().flatten())
         }
     }
+    .map_err(|message| RenderError {
+        code: exitcode::DATAERR,
+        message: format!("{name}: {message}"),
+    })?;
     log::trace!("{}", &output[start..]);
     output.push('\n');
     Ok(())
@@ -110,7 +124,7 @@ fn write_assignment<'a>(
     name: &str,
     fish_option: &str,
     values: impl Iterator<Item = &'a String>,
-) {
+) -> Result<(), String> {
     match shell {
         Bash | Zsh => write!(output, "export {name}=").unwrap(),
         Fish => write!(output, "set -gx{fish_option} {name}").unwrap(),
@@ -121,30 +135,26 @@ fn write_assignment<'a>(
             Bash | Zsh if index > 0 => output.push(':'),
             _ => {}
         }
-        write_value(output, shell, value);
+        write_value(output, shell, name, value)?;
     }
+    Ok(())
 }
 
-fn write_value(output: &mut String, shell: Shell, value: &str) {
-    use parser::ValuePartKind::*;
+fn write_value(output: &mut String, shell: Shell, name: &str, value: &str) -> Result<(), String> {
+    use parser::Part::*;
 
-    if !value.starts_with('~') && !value.contains(['$', '\\']) {
-        single_quote(output, shell, value);
-        return;
-    }
-
-    for parser::ValuePart { kind, value } in parser::parse_value(value) {
-        match kind {
-            Literal => single_quote(output, shell, &value),
-            ShellVariable => write!(output, r#""${value}""#).unwrap(),
-            ShellCommand => {
-                output.push_str(r#""$(eval "#);
-                single_quote(output, shell, &value);
-                output.push_str(r#")""#);
-            }
-            Home => write!(output, r#""$(printf '%s' ~{value})""#).unwrap(),
+    parser::parse_value(name, value, |part| match part {
+        Literal(text) => single_quote(output, shell, &text),
+        Variable(name) => write!(output, r#""${name}""#).unwrap(),
+        Command(command) => {
+            output.push_str(r#""$(eval "#);
+            single_quote(output, shell, &command);
+            output.push_str(r#")""#);
         }
-    }
+        Tilde("~/") => output.push_str("~/"),
+        Tilde("~") if value == "~" => output.push('~'),
+        Tilde(prefix) => write!(output, r#""$(printf '%s' {prefix})""#).unwrap(),
+    })
 }
 
 fn single_quote(output: &mut String, shell: Shell, value: &str) {
