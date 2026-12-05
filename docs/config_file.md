@@ -5,6 +5,7 @@ Create a file called `xshe.toml` in `~/.config`. This is a [TOML file][TOML] tha
 [![Click for an example `xshe.toml` configuration][icon-example]][example]
 
 One variable is set per line.
+For names that work in all three shells, use ASCII letters, digits, and underscores and start with a letter or underscore.
 The file is read in order from top to bottom,
 so you can use variables that appear earlier in the file to define ones that appear later on.
 
@@ -78,12 +79,28 @@ by escaping them with a backslash (i.e. `\)`).
 
 #### Dealing with `PATH` variables
 
-To set variables that are arrays of values, like `$PATH`, use this syntax:
+Use a flat TOML array for a search path.
 
 ```toml
 PATH = ['$PATH', '$BIN_HOME', '$CARGO_HOME/bin']
 ```
-`xshe` will join each element together based on the shell that is specified.
+Bash and Zsh export the entries as a colon-separated string. Fish sets a path variable,
+so its entries are available individually and are joined with colons when exported.
+A colon inside an entry also separates paths in fish. Use `[]` for an empty path.
+
+#### Fish lists
+
+Use a nested TOML array for a fish list. Xshe reads the inner arrays in order.
+
+```toml
+OPTIONS = [['two words', 'host:port'], ['']]
+```
+
+In fish, `count $OPTIONS` returns three. The first element contains a space,
+the second contains a colon, and the third is empty. Fish joins ordinary lists
+with spaces when exporting them to child processes. Use `[[]]` for a list with zero elements.
+
+Bash and Zsh export the same example as `two words:host:port:`.
 
 #### Setting and unsetting variables
 

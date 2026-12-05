@@ -58,7 +58,7 @@ Make sure to add the binary to your `PATH`.
 
 ### Build from source
 
-First, download the repo:
+Building this checkout requires Rust 1.100.1 or later. Rustup selects the project's pinned toolchain.
 
 !> This installs the latest development version of `xshe`,
    which may be ahead of the current stable release.
@@ -67,12 +67,10 @@ First, download the repo:
    [download the source for the latest version][gh release latest]
    from the releases page.
 
-To build `xshe` from source:
+Run the following commands from the root of your checkout.
 
 ```shell
-git clone https://github.com/superatomic/xshe
-cd xshe
-cargo build --release
+cargo build --locked --release
 sudo mv target/release/xshe /usr/local/bin  # <-- optional
 ```
 

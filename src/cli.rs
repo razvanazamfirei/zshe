@@ -40,14 +40,14 @@ pub struct Cli {
     pub shell: Shell,
 
     #[arg(short, long, value_name = "FILE", value_hint = ValueHint::FilePath)]
-    #[arg(env = "XSHE_CONFIG", group = "mode")]
+    #[arg(group = "mode")]
     /// Specifies a custom location to read from
     ///
-    /// This defaults to $XDG_CONFIG_HOME, or ~/.config if not set.
+    /// Defaults to $XSHE_CONFIG or to xshe.toml in $XDG_CONFIG_HOME (usually ~/.config).
     ///
     /// Use --pipe or --file=- to pipe from stdin.
     ///
-    /// The file must be in TOML format (https://toml.io/en/).")
+    /// The file must be in TOML format (https://toml.io/en/).
     pub file: Option<PathBuf>,
 
     #[arg(short, long, value_name = "TOML", value_hint = ValueHint::Other)]
@@ -57,18 +57,18 @@ pub struct Cli {
     /// The passed string must be in TOML format (https://toml.io/en/).
     pub text: Option<String>,
 
-    #[arg(short, long, value_name = "PIPE", verbatim_doc_comment)]
-    #[arg(alias = "stdin", group = "mode", action)]
+    #[arg(short, long, verbatim_doc_comment)]
+    #[arg(alias = "stdin", group = "mode")]
     /// Get TOML-formatted data from the standard input
     ///
     /// This is normally used to pass a configuration in from a pipe, like so:
     ///
-    ///     cat xshe.toml | xshe bash
+    ///     cat xshe.toml | xshe bash --pipe
     ///
     /// The passed string must be in TOML format (https://toml.io/en/).
     pub pipe: bool,
 
-    #[clap(flatten)]
+    #[command(flatten)]
     pub verbose: Verbosity<WarnLevel>,
 }
 

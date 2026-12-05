@@ -16,12 +16,11 @@
 use indexmap::IndexMap;
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::string::String;
 
 pub(crate) type EnvironmentVariables = IndexMap<String, EnvVariableOption>;
 
 /// The TOML file to load environment variables from.
-#[derive(Deserialize, Debug, Clone, Eq, PartialEq)]
+#[derive(Deserialize, Debug, Eq, PartialEq)]
 pub(crate) struct ConfigFile {
     #[serde(flatten)]
     pub(crate) vars: EnvironmentVariables,
@@ -30,13 +29,7 @@ pub(crate) struct ConfigFile {
     pub(crate) shell: Option<HashMap<String, IndexMap<String, EnvVariableValue>>>,
 }
 
-impl ConfigFile {
-    pub(crate) fn load(toml_string: String) -> Result<ConfigFile, toml::de::Error> {
-        toml::from_str(&toml_string)
-    }
-}
-
-#[derive(Deserialize, Debug, Clone, Eq, PartialEq)]
+#[derive(Deserialize, Debug, Eq, PartialEq)]
 #[serde(untagged)]
 pub(crate) enum EnvVariableOption {
     General(EnvVariableValue),
@@ -44,11 +37,12 @@ pub(crate) enum EnvVariableOption {
 }
 
 /// Enum of possible environment variable value types.
-#[derive(Deserialize, Debug, Clone, Eq, PartialEq)]
+#[derive(Deserialize, Debug, Eq, PartialEq)]
 #[serde(untagged)]
 pub(crate) enum EnvVariableValue {
-    Array(Vec<Vec<String>>),
+    // An empty TOML array matches both variants. Treat [] as a path and [[]] as a list.
     Path(Vec<String>),
+    Array(Vec<Vec<String>>),
     Set(bool),
     String(String),
 }

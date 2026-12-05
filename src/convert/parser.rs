@@ -13,6 +13,7 @@
 
 //! Parse a value of a configuration into a vector of parts.
 
+use log::{log, trace};
 use std::ops::RangeInclusive;
 use std::process::exit;
 
@@ -413,9 +414,11 @@ pub fn parse_value(raw_value: &str) -> Vec<ValuePart> {
         exit(exitcode::DATAERR);
     }
 
-    // Add the final part to the return value
     current_part.push_self_to(&mut res);
-
+    // An empty expansion still occupies one list element.
+    if res.is_empty() {
+        res.push(ValuePart::new(Literal));
+    }
     res
 }
 

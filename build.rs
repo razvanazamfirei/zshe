@@ -13,7 +13,7 @@
 
 use crate::cli::Cli;
 use clap::CommandFactory;
-use clap_complete::{generate_to, Shell};
+use clap_complete::{Shell, generate_to};
 use clap_mangen::Man;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
@@ -25,6 +25,11 @@ mod cli;
 
 fn main() -> io::Result<()> {
     println!("cargo:rerun-if-changed=src/cli.rs");
+
+    // Avoid loading unused system frameworks on every macOS shell startup.
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo::rustc-link-arg-bin=xshe=-Wl,-dead_strip_dylibs");
+    }
 
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").ok_or(io::ErrorKind::NotFound)?);
 

@@ -17,6 +17,9 @@ eval "$(xshe zsh)"
 ```
 
 #### Fish
+
+Use fish 3.4 or later for quoted command substitutions.
+
 ```fish
 # Goes in ~/.config/fish/config.fish
 xshe fish | source
@@ -32,6 +35,9 @@ eval "$(/path/to/xshe bash)"
 ### Options
 
 #### Using `--file` (or `-f`)
+
+Set `XSHE_CONFIG` to change the default configuration file. An explicit
+`--file`, `--text`, or `--pipe` takes precedence.
 
 To specify a custom file that is not located at `~/.config/xshe.toml`, pass the `--file` option, like so:
 

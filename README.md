@@ -31,6 +31,7 @@ To use **xshe**, you write lines in a `xshe.toml` file like this _(in [TOML] for
 ```toml
 CARGO_HOME = '~/.cargo'
 EDITOR = '$(which nano)'
+OPTIONS.fish = [['two words', 'host:port']]
 ```
 
 Create a file like this once and use it everywhere, for every shell!

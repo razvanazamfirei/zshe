@@ -30,29 +30,20 @@ mod cli;
 mod convert;
 mod structure;
 
-#[macro_use]
-extern crate log;
-
-use clap::{Parser, ValueEnum};
+use clap::Parser;
 use human_panic::setup_panic;
-use indexmap::IndexMap;
-use std::io::{stdin, ErrorKind, Read};
-use std::{env, fs, path::PathBuf, process::exit, string::String};
+use log::{debug, error, info, warn};
+use std::io::{ErrorKind, Read, stdin};
+use std::path::{Path, PathBuf};
+use std::{env, fs, process::exit};
 
-use crate::cli::{Cli, Shell};
-use crate::structure::{ConfigFile, EnvVariableOption, EnvVariableValue};
+use crate::cli::Cli;
+use crate::structure::ConfigFile;
 
 fn main() {
-    //! Main function.
-
-    // Macro that gives user friendly panic reports.
-    // Uses crate `human_panic`
     setup_panic!();
+    let cli_options = Cli::parse();
 
-    // Parse the commandline options.
-    let cli_options: Cli = Cli::parse();
-
-    // Setup logging
     env_logger::Builder::new()
         .filter_level(cli_options.verbose.log_level_filter())
         .format_timestamp(None)
@@ -61,43 +52,22 @@ fn main() {
         .format_indent(Some(8)) // Aligns the first line with the other lines
         .init();
 
-    // Pipe if `cli_options.pipe` is used or if `cli_options.file` is used and equal to "-".
-    let pipe = cli_options.pipe
-        || cli_options
-            .file
-            .as_ref()
-            .map_or(false, |x| x.to_string_lossy() == "-");
-
-    let (toml_string, file_name) = if pipe {
-        // If --pipe was specified, use that as the direct toml.
-        (read_stdin(), String::from("<STDIN>"))
-    } else if let Some(text) = cli_options.text {
-        // If --text was specified, use that. Otherwise, get the file and read from it.
+    // Explicit input modes take precedence over the configured default file.
+    let file = cli_options
+        .file
+        .or_else(|| env::var_os("XSHE_CONFIG").map(PathBuf::from));
+    let (toml_string, file_name) = if let Some(text) = cli_options.text {
         (text, String::from("<STRING>"))
+    } else if cli_options.pipe || file.as_deref() == Some(Path::new("-")) {
+        (read_stdin(), String::from("<STDIN>"))
     } else {
-        // Otherwise, read from the chosen file.
-        read_config_file(&cli_options)
+        read_config_file(file)
     };
-    info!("Reading file data from {}", file_name);
-
-    // Load file data from the TOML file.
-    let file_data = match ConfigFile::load(toml_string) {
-        Ok(valid_toml) => valid_toml,
-
-        // The file isn't a valid TOML format!
-        Err(e) => {
-            // Display the error and exit.
-            error!(
-                "The file {} is not in a valid TOML format,\n\
-                 or it is not in the form xshe is expecting.",
-                file_name
-            );
-            error!("{}", e);
-            exit(exitcode::CONFIG)
-        }
-    };
-
-    let shell: Shell = cli_options.shell;
+    info!("Reading file data from {file_name}");
+    let file_data: ConfigFile = toml::from_str(&toml_string).unwrap_or_else(|err| {
+        error!("{file_name}: {err}");
+        exit(exitcode::CONFIG);
+    });
 
     // Deprecation warning
     if file_data.shell.is_some() {
@@ -108,43 +78,24 @@ fn main() {
         );
     }
 
-    // Output the file data converted to the correct shell format to the standard output.
-    let output = convert::to_shell_source(&file_data.vars, &shell);
-    print!("{}", output);
-
-    // Retain compatibility with deprecated https://github.com/superatomic/xshe/issues/30
-    deprecated_to_specific_shell_source(&file_data, &shell);
+    match convert::to_shell_source(&file_data, cli_options.shell) {
+        Ok(script) => print!("{script}"),
+        Err(err) => {
+            error!("{file_name}: {err}");
+            exit(exitcode::CONFIG);
+        }
+    }
 }
 
-fn deprecated_to_specific_shell_source(file_data: &ConfigFile, shell: &Shell) {
-    // Output the any specific variables for the shell the same way, if they exist.
-    // This behavior is deprecated.
-    if let Some(specific_vars) = get_specific_shell(shell, file_data) {
-        // wrap `specific_vars` to be compatible with the changed `to_shell_source` function.
-        // This is a hack, but it's only to preserve deprecated behavior until it is removed.
-        let wrap_specific_vars = specific_vars
-            .into_iter()
-            .map(|(key, value)| (key.to_owned(), EnvVariableOption::General(value.to_owned())))
-            .collect();
-
-        let shell_specific_output = convert::to_shell_source(&wrap_specific_vars, shell);
-
-        print!("{:?}", shell_specific_output);
-    };
-}
-
-fn read_config_file(cli_options: &Cli) -> (String, String) {
-    //! Read from the config file that should be selected based on the `--file` option.
-    // Get the target TOML file with the environment variables.
-    // If they are not manually set, use the XDG Base Directory Specification defaults.
-    let raw_file = &cli_options.file;
-    let file = &raw_file.clone().unwrap_or_else(get_file_path_default);
+fn read_config_file(file: Option<PathBuf>) -> (String, String) {
+    let custom_location = file.is_some();
+    let file = file.unwrap_or_else(get_file_path_default);
 
     // Read the contents of the file.
     // Exit with an error message and exit code if an error occurs.
-    let toml_string = match fs::read_to_string(file) {
+    let toml_string = match fs::read_to_string(&file) {
         Ok(string) => string,
-        Err(e) => exit_with_file_error(e.kind(), &file.to_string_lossy(), raw_file.is_some()),
+        Err(e) => exit_with_file_error(e.kind(), &file.to_string_lossy(), custom_location),
     };
     (toml_string, file.display().to_string())
 }
@@ -167,12 +118,10 @@ fn exit_with_file_error(kind: ErrorKind, file_name: &str, file_option_set: bool)
             exitcode::NOINPUT
         }
 
-        // Unstable API. Uncomment when it becomes stable.
-
-        // ErrorKind::IsADirectory => {
-        //     error!("{:?} is a directory", file);
-        //     exitcode::DATAERR
-        // }
+        ErrorKind::IsADirectory => {
+            error!("{file_name:?} is a directory");
+            exitcode::DATAERR
+        }
 
         // Permission Error!
         ErrorKind::PermissionDenied => {
@@ -197,24 +146,6 @@ fn exit_with_file_error(kind: ErrorKind, file_name: &str, file_option_set: bool)
         }
     };
     exit(exit_code);
-}
-
-// Deprecated
-fn get_specific_shell<'a>(
-    shell: &Shell,
-    file_data: &'a ConfigFile,
-) -> Option<&'a IndexMap<String, EnvVariableValue>> {
-    //! Gets the specific environment variables IndexMap for a specific shell.
-    //!
-    //! ie. This will return the map for `Shell::Zsh`, which looks like this in TOML:
-    //! ```toml
-    //! [shell.zsh]
-    //! ...
-    //! ```
-    //! This function's output is meant to be passed into `to_shell_source(...)`.
-    let binding = shell.to_possible_value()?;
-    let field_name = binding.get_name();
-    file_data.shell.as_ref()?.get(field_name)
 }
 
 fn get_file_path_default() -> PathBuf {
@@ -255,6 +186,6 @@ fn read_stdin() -> String {
             error!("The following error occurred while reading from standard input:");
             exit_with_file_error(e.kind(), "<STDIN>", false);
         });
-    debug!("The following input was read from stdin:\n{}", &buffer);
+    debug!("The following input was read from stdin:\n{buffer}");
     buffer
 }

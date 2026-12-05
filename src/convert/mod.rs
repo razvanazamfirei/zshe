@@ -13,176 +13,153 @@
 
 //! Convert a mapping representation of toml-formatted data into an `eval`able shell script.
 
-// Ignore ptr_arg Clippy warnings, as they are false positives.
-// This will be fixed in 1.61.
-// https://github.com/rust-lang/rust-clippy/pull/8271
-#![allow(clippy::ptr_arg)]
-
 mod parser;
+
+use std::fmt::Write;
+
 use clap::ValueEnum;
-use indexmap::IndexMap;
-use std::string::String;
 
 use crate::cli::Shell::{self, *};
-use crate::convert::parser::ValuePartKind;
-use crate::structure::{EnvVariableOption, EnvVariableValue, EnvironmentVariables};
+use crate::structure::{ConfigFile, EnvVariableOption, EnvVariableValue};
 
-/// Converts the hash table of `vars` into a script for the given `shell`.
-pub(crate) fn to_shell_source(vars: &EnvironmentVariables, shell: &Shell) -> String {
-    let outputs: Vec<String> = vars
-        .iter()
-        .filter_map(|(name, variable_option)| {
-            // Check whether the current item is a single environment var or a table of
-            // specific shells.
-            match variable_option {
-                EnvVariableOption::General(v) => Some(v),
-                // If it is a shell specific choice, get the correct value for `shell`,
-                // and then extract the `EnvVariableValue` if it exists and skip the value
-                // if it does not
-                EnvVariableOption::Specific(map) => value_for_specific(shell, map),
+/// Render assignments in configuration order, then apply any legacy shell overrides.
+pub(crate) fn to_shell_source(config: &ConfigFile, shell: Shell) -> Result<String, String> {
+    let shell_name = shell.to_possible_value().expect("shell has a CLI name");
+    let shell_name = shell_name.get_name();
+    let mut output = String::new();
+
+    for (name, option) in &config.vars {
+        let value = match option {
+            EnvVariableOption::General(value) => value,
+            EnvVariableOption::Specific(overrides) => {
+                let Some(value) = overrides.get(shell_name).or_else(|| overrides.get("_")) else {
+                    continue;
+                };
+                value
             }
-            .map(|raw_value| process_variable(shell, name, raw_value))
-        })
-        .collect();
-    outputs.join("\n") + "\n"
-}
-
-fn process_variable(shell: &Shell, name: &str, raw_value: &EnvVariableValue) -> String {
-    // If the value of the environment variable is `false`,
-    // then add the "unset" script line to the String and skip the rest of this function.
-    let script_line = match raw_value {
-        EnvVariableValue::Set(false) => add_script_line::unset_variable(shell, name),
-        EnvVariableValue::Set(true) => add_script_line::set_variable(shell, name, "1", false),
-        EnvVariableValue::String(string) => {
-            let expanded_value = expand_value(string, shell);
-            add_script_line::set_variable(shell, name, &expanded_value, false)
-        }
-        EnvVariableValue::Array(array_of_arrays) => {
-            let flattened_array = array_of_arrays
-                .iter()
-                .flat_map(|array| array.iter())
-                .map(|value| expand_value(value, shell))
-                .collect::<Vec<String>>()
-                .join(":");
-            add_script_line::set_variable(shell, name, &flattened_array, false)
-        }
-        EnvVariableValue::Path(path) => {
-            let path_string = path
-                .iter()
-                .map(|value| expand_value(value, shell))
-                .collect::<Vec<String>>()
-                .join(":");
-            add_script_line::set_variable(shell, name, &path_string, true)
-        }
-    };
-    script_line
-}
-
-// Module for adding a line to the script that will be sourced by the shell.
-// Defines methods for adding the different types of lines.
-mod add_script_line {
-    use crate::cli::Shell::{self, *};
-
-    pub fn set_variable(shell: &Shell, name: &str, value: &str, is_path: bool) -> String {
-        // Log each processed variable
-        if log_enabled!(log::Level::Trace) {
-            let variable_log_header = match is_path {
-                true => "[Set]",
-                false => "'Set'",
-            };
-            trace!("{}: {} -> {}", variable_log_header, name, value);
         };
-
-        // Select the correct form for the chosen shell.
-        match shell {
-            Bash | Zsh => format!("export {}={}", name, value),
-            Fish => {
-                let path_option = if is_path { " --path" } else { "" };
-                format!("set -gx{} {} {}", path_option, name, value)
-            }
-        }
+        write_variable(&mut output, shell, name, value)?;
     }
 
-    pub fn unset_variable(shell: &Shell, name: &str) -> String {
-        trace!("Unset: {}", name);
-
-        // Select the correct form for the chosen shell.
-        match shell {
-            Bash | Zsh => format!("unset {}", name),
-            Fish => format!("set -ge {}", name),
+    if let Some(overrides) = config
+        .shell
+        .as_ref()
+        .and_then(|shells| shells.get(shell_name))
+    {
+        for (name, value) in overrides {
+            write_variable(&mut output, shell, name, value)?;
         }
     }
+    Ok(output)
 }
 
-/// Given a `shell` and a `map` of all specific shell options, get the correct shell `EnvVariableValue`.
-/// Used by `to_shell_source` to filter the right `EnvVariableOption::Specific` for the current shell.
-fn value_for_specific<'a>(
-    shell: &Shell,
-    map: &'a IndexMap<String, EnvVariableValue>,
-) -> Option<&'a EnvVariableValue> {
-    let binding = shell.to_possible_value()?;
-    let shell_name = binding.get_name();
-    map.get(shell_name).or_else(|| map.get("_"))
-}
-
-/// Expand the literal representation of a string in the toml to a value that can be parsed by the
-/// given shell.
-fn expand_value(value: &str, shell: &Shell) -> String {
-    use ValuePartKind::*;
-
-    let value_parts = parser::parse_value(value);
-
-    // Pre-allocate space for the string
-    let mut expanded_value = String::with_capacity(value.len() * 2);
-
-    // Handle each part for the specified shell, and concatenate each part together.
-    let shell_format = |kind: &ValuePartKind, value: &str| -> String {
-        match (kind, shell) {
-            (Literal, _) => single_quote(value, shell),
-
-            (ShellVariable, Bash | Zsh | Fish) => format!(r#""${}""#, value),
-
-            (ShellCommand, Bash | Zsh) => format!("$(eval {})", single_quote(value, shell)),
-            (ShellCommand, Fish) => format!("(eval {})", single_quote(value, shell)),
-
-            (Home, Bash | Zsh) => {
-                format!("$(eval echo \"~{}\")", value)
-            }
-            (Home, Fish) => format!("(eval echo \"~{}\")", value),
-        }
+fn valid_name(name: &str, shell: Shell) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
     };
-
-    for parser::ValuePart { value, kind } in value_parts {
-        expanded_value.push_str(&shell_format(&kind, &value));
+    match shell {
+        Bash => {
+            (first == '_' || first.is_ascii_alphabetic())
+                && chars.all(|c| c == '_' || c.is_ascii_alphanumeric())
+        }
+        Zsh => {
+            (first == '_' || first.is_alphabetic())
+                && chars.all(|c| c == '_' || c.is_alphanumeric())
+        }
+        Fish => name.chars().all(|c| c == '_' || c.is_alphanumeric()),
     }
-    expanded_value
 }
 
-// Surround a string in single quotes in a way that is best suited for a specific shell.
-// Specifically, Fish shell has a simpler way of escaping single quotes in a single quoted string,
-// while Bash and Zsh have to do it another way.
-fn single_quote(string: &str, shell: &Shell) -> String {
-    match shell {
-        Bash | Zsh => string
-            // Bash and Zsh can't escape any single quotes within a single-quoted string,
-            // so whenever we encounter one we need to get the current string, begin a
-            // double-quoted string containing the single quote, and then start a new
-            // single-quoted string.
-            .split('\'')
-            .map(|v| {
-                // If there are no characters between single quotes, or if a single quote begins or
-                // ends a string, don't add an additional two single quotes (`''`) to the output.
-                if v.is_empty() {
-                    String::new()
-                } else {
-                    // There will be something between the quotes, so add the quotes!
-                    format!("'{}'", v)
-                }
-            })
-            .collect::<Vec<String>>()
-            .join(r#""'""#),
-        Fish => format!("'{}'", string.replace('\\', "\\\\").replace('\'', "\\'")),
+fn write_variable(
+    output: &mut String,
+    shell: Shell,
+    name: &str,
+    value: &EnvVariableValue,
+) -> Result<(), String> {
+    use EnvVariableValue::*;
+
+    if !valid_name(name, shell) {
+        return Err(format!("invalid {shell:?} variable name {name:?}"));
     }
+    let start = output.len();
+    match value {
+        Set(enabled) => {
+            let (prefix, suffix) = match (shell, enabled) {
+                (Fish, true) => ("set -gx ", " 1"),
+                (Fish, false) => ("set -ge ", ""),
+                (Bash | Zsh, true) => ("export ", "=1"),
+                (Bash | Zsh, false) => ("unset ", ""),
+            };
+            write!(output, "{prefix}{name}{suffix}").unwrap();
+        }
+        String(value) => write_assignment(output, shell, name, "", std::iter::once(value)),
+        Path(paths) => write_assignment(output, shell, name, " --path", paths.iter()),
+        Array(groups) => {
+            write_assignment(output, shell, name, " --unpath", groups.iter().flatten())
+        }
+    }
+    log::trace!("{}", &output[start..]);
+    output.push('\n');
+    Ok(())
+}
+
+fn write_assignment<'a>(
+    output: &mut String,
+    shell: Shell,
+    name: &str,
+    fish_option: &str,
+    values: impl Iterator<Item = &'a String>,
+) {
+    match shell {
+        Bash | Zsh => write!(output, "export {name}=").unwrap(),
+        Fish => write!(output, "set -gx{fish_option} {name}").unwrap(),
+    }
+    for (index, value) in values.enumerate() {
+        match shell {
+            Fish => output.push(' '),
+            Bash | Zsh if index > 0 => output.push(':'),
+            _ => {}
+        }
+        write_value(output, shell, value);
+    }
+}
+
+fn write_value(output: &mut String, shell: Shell, value: &str) {
+    use parser::ValuePartKind::*;
+
+    if !value.starts_with('~') && !value.contains(['$', '\\']) {
+        single_quote(output, shell, value);
+        return;
+    }
+
+    for parser::ValuePart { kind, value } in parser::parse_value(value) {
+        match kind {
+            Literal => single_quote(output, shell, &value),
+            ShellVariable => write!(output, r#""${value}""#).unwrap(),
+            ShellCommand => {
+                output.push_str(r#""$(eval "#);
+                single_quote(output, shell, &value);
+                output.push_str(r#")""#);
+            }
+            Home => write!(output, r#""$(printf '%s' ~{value})""#).unwrap(),
+        }
+    }
+}
+
+fn single_quote(output: &mut String, shell: Shell, value: &str) {
+    output.push('\'');
+    for c in value.chars() {
+        match (shell, c) {
+            (Bash | Zsh, '\'') => output.push_str(r#"'"'"'"#),
+            (Fish, '\'' | '\\') => {
+                output.push('\\');
+                output.push(c);
+            }
+            _ => output.push(c),
+        }
+    }
+    output.push('\'');
 }
 
 #[cfg(test)]
@@ -210,19 +187,16 @@ mod test_conversion {
         shell_sources: HashMap<Shell, &str>,
     ) {
         // Verify that the toml converts to the correct representation.
-        assert_eq!(
-            toml::from_str::<ConfigFile>(toml_str)
-                .expect("Invalid toml formatting")
-                .vars,
-            map,
-            "Compare toml data to its `EnvironmentVariables` representation",
-        );
+        let config = toml::from_str::<ConfigFile>(toml_str).expect("valid configuration");
+        assert_eq!(config.vars, map);
 
         // Verify that the representation translates into the correct shell-script, for each shell.
         for (shell, shell_source) in shell_sources {
             assert_str_eq!(
                 // Trim the trailing newline(s), if they exist.
-                to_shell_source(&map, &shell).trim_end_matches('\n'),
+                to_shell_source(&config, shell)
+                    .unwrap()
+                    .trim_end_matches('\n'),
                 shell_source.trim_end_matches('\n'),
                 "Check for correct {:?} syntax",
                 &shell,
@@ -265,7 +239,7 @@ mod test_conversion {
             hashmap! {
                 Bash => r#"export PATH='/usr/local/bin':'/usr/bin':'/bin':'/usr/sbin':'/sbin'"#,
                 Zsh => r#"export PATH='/usr/local/bin':'/usr/bin':'/bin':'/usr/sbin':'/sbin'"#,
-                Fish => r#"set -gx --path PATH '/usr/local/bin':'/usr/bin':'/bin':'/usr/sbin':'/sbin'"#,
+                Fish => r#"set -gx --path PATH '/usr/local/bin' '/usr/bin' '/bin' '/usr/sbin' '/sbin'"#,
             },
         )
     }
@@ -286,7 +260,7 @@ mod test_conversion {
             hashmap! {
                 Bash => r#"export ARRAY='array_item_1':'array_item_2':'array_item_3'"#,
                 Zsh => r#"export ARRAY='array_item_1':'array_item_2':'array_item_3'"#,
-                Fish => r#"set -gx ARRAY 'array_item_1':'array_item_2':'array_item_3'"#,
+                Fish => r#"set -gx --unpath ARRAY 'array_item_1' 'array_item_2' 'array_item_3'"#,
             },
         )
     }
@@ -444,9 +418,9 @@ mod test_conversion {
             },
             // language=sh
             hashmap! {
-                Bash => r#"export EDITOR=$(eval 'which micro')"#,
-                Zsh => r#"export EDITOR=$(eval 'which micro')"#,
-                Fish => r#"set -gx EDITOR (eval 'which micro')"#,
+                Bash => r#"export EDITOR="$(eval 'which micro')""#,
+                Zsh => r#"export EDITOR="$(eval 'which micro')""#,
+                Fish => r#"set -gx EDITOR "$(eval 'which micro')""#,
             },
         )
     }
@@ -461,9 +435,9 @@ mod test_conversion {
             },
             // language=sh
             hashmap! {
-                Bash => r#"export HOME=$(eval echo "~superatomic")"#,
-                Zsh => r#"export HOME=$(eval echo "~superatomic")"#,
-                Fish => r#"set -gx HOME (eval echo "~superatomic")"#,
+                Bash => r#"export HOME="$(printf '%s' ~superatomic)""#,
+                Zsh => r#"export HOME="$(printf '%s' ~superatomic)""#,
+                Fish => r#"set -gx HOME "$(printf '%s' ~superatomic)""#,
             },
         )
     }
@@ -485,15 +459,15 @@ mod test_conversion {
             // language=sh
             hashmap! {
                 Bash => indoc!(r#"
-                    export MESSAGE='$() is literal, and '$(eval 'echo '"'"')'"'")' is escaped.'
+                    export MESSAGE='$() is literal, and '"$(eval 'echo '"'"')'"'"'')"' is escaped.'
                     export FAVORITE_CHARACTER='\'
                 "#),
                 Zsh => indoc!(r#"
-                    export MESSAGE='$() is literal, and '$(eval 'echo '"'"')'"'")' is escaped.'
+                    export MESSAGE='$() is literal, and '"$(eval 'echo '"'"')'"'"'')"' is escaped.'
                     export FAVORITE_CHARACTER='\'
                 "#),
                 Fish => indoc!(r#"
-                    set -gx MESSAGE '$() is literal, and '(eval 'echo \')\'')' is escaped.'
+                    set -gx MESSAGE '$() is literal, and '"$(eval 'echo \')\'')"' is escaped.'
                     set -gx FAVORITE_CHARACTER '\\'
                 "#),
             },
@@ -561,11 +535,11 @@ mod test_conversion {
             hashmap! {
                 Bash => indoc! (r#"
                     export FOO='bar'
-                    export BAZ=$(eval echo "~other")
+                    export BAZ="$(printf '%s' ~other)"
                     export ARRAY_TEST="$home":'alone'
                     export NOTHING_CHANGES="$home":'alone'
-                    export TTY=$(eval 'tty')
-                    export THE_ECHO=$(eval 'echo ")"')
+                    export TTY="$(eval 'tty')"
+                    export THE_ECHO="$(eval 'echo ")"')"
                     export XSHE_IS_THE_BEST=1
                     unset XDG_CONFIG_HOME
                 "#),
@@ -574,17 +548,17 @@ mod test_conversion {
                     export BAZ='zž'
                     export ARRAY_TEST="$home":'alone'
                     export NOTHING_CHANGES="$home":'alone'
-                    export TTY=$(eval 'tty')
-                    export THE_ECHO=$(eval 'echo ")"')
+                    export TTY="$(eval 'tty')"
+                    export THE_ECHO="$(eval 'echo ")"')"
                     export XSHE_IS_THE_BEST=1
                 "#),
                 Fish => indoc! (r#"
                     set -gx FOO 'bar'
-                    set -gx --path BAZ 'gone':"$fishing"
-                    set -gx ARRAY_TEST "$home":'alone'
-                    set -gx --path NOTHING_CHANGES "$home":'alone'
-                    set -gx TTY (eval 'tty')
-                    set -gx THE_ECHO (eval 'echo ")"')
+                    set -gx --path BAZ 'gone' "$fishing"
+                    set -gx --unpath ARRAY_TEST "$home" 'alone'
+                    set -gx --path NOTHING_CHANGES "$home" 'alone'
+                    set -gx TTY "$(eval 'tty')"
+                    set -gx THE_ECHO "$(eval 'echo ")"')"
                     set -gx XSHE_IS_THE_BEST 1
                 "#),
             },
