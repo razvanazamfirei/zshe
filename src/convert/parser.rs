@@ -31,9 +31,7 @@ fn name_len(text: &str) -> usize {
 }
 
 fn diagnostic(input: &str, offset: usize, message: &str) -> String {
-    let prefix = &input[..offset];
-    let line = prefix.bytes().filter(|&c| c == b'\n').count() + 1;
-    let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+    let (line, column) = crate::structure::line_column(input, offset);
     format!("{message} at value line {line}, column {column}")
 }
 

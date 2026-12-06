@@ -15,7 +15,7 @@
 
 mod parser;
 
-use std::fmt::Write;
+use std::{borrow::Cow, fmt::Write, slice};
 
 use clap::ValueEnum;
 
@@ -103,11 +103,9 @@ fn write_variable(
             write!(output, "{prefix}{name}{suffix}").unwrap();
             Ok(())
         }
-        String(value) => write_assignment(output, shell, name, "", std::iter::once(value)),
-        Path(paths) => write_assignment(output, shell, name, " --path", paths.iter()),
-        Array(groups) => {
-            write_assignment(output, shell, name, " --unpath", groups.iter().flatten())
-        }
+        String(value) => write_assignment(output, shell, name, "", slice::from_ref(value)),
+        Path(paths) => write_assignment(output, shell, name, " --path", paths),
+        Array(items) => write_assignment(output, shell, name, " --unpath", items),
     }
     .map_err(|message| RenderError {
         code: exitcode::DATAERR,
@@ -118,18 +116,18 @@ fn write_variable(
     Ok(())
 }
 
-fn write_assignment<'a>(
+fn write_assignment(
     output: &mut String,
     shell: Shell,
     name: &str,
     fish_option: &str,
-    values: impl Iterator<Item = &'a String>,
+    values: &[Cow<'_, str>],
 ) -> Result<(), String> {
     match shell {
         Bash | Zsh => write!(output, "export {name}=").unwrap(),
         Fish => write!(output, "set -gx{fish_option} {name}").unwrap(),
     }
-    for (index, value) in values.enumerate() {
+    for (index, value) in values.iter().enumerate() {
         match shell {
             Fish => output.push(' '),
             Bash | Zsh if index > 0 => output.push(':'),
@@ -143,6 +141,9 @@ fn write_assignment<'a>(
 fn write_value(output: &mut String, shell: Shell, name: &str, value: &str) -> Result<(), String> {
     use parser::Part::*;
 
+    if value.contains('\0') {
+        return Err("shell values cannot contain a NUL byte".into());
+    }
     parser::parse_value(name, value, |part| match part {
         Literal(text) => single_quote(output, shell, &text),
         Variable(name) => write!(output, r#""${name}""#).unwrap(),
@@ -197,7 +198,7 @@ mod test_conversion {
         shell_sources: HashMap<Shell, &str>,
     ) {
         // Verify that the toml converts to the correct representation.
-        let config = toml::from_str::<ConfigFile>(toml_str).expect("valid configuration");
+        let config = ConfigFile::parse(toml_str).expect("valid configuration");
         assert_eq!(config.vars, map);
 
         // Verify that the representation translates into the correct shell-script, for each shell.
@@ -260,11 +261,11 @@ mod test_conversion {
             // language=TOML
             r#"ARRAY = [["array_item_1", "array_item_2", "array_item_3"]]"#,
             indexmap! {
-                "ARRAY".into() => General(EnvVariableValue::Array(vec![vec![
+                "ARRAY".into() => General(EnvVariableValue::Array(vec![
                     "array_item_1".into(),
                     "array_item_2".into(),
                     "array_item_3".into(),
-                ]])),
+                ])),
             },
             // language=sh
             hashmap! {
@@ -526,10 +527,10 @@ mod test_conversion {
                     "fish".into() => EnvVariableValue::Path(vec!["gone".into(), "$fishing".into()]),
                     "_".into() => EnvVariableValue::String("~other".into()),
                 }),
-                "ARRAY_TEST".into() => General(EnvVariableValue::Array(vec![vec![
+                "ARRAY_TEST".into() => General(EnvVariableValue::Array(vec![
                     "$home".into(),
                     "alone".into(),
-                ]])),
+                ])),
                 "NOTHING_CHANGES".into() => General(EnvVariableValue::Path(vec![
                     "$home".into(),
                     "alone".into(),

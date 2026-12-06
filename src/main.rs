@@ -64,7 +64,7 @@ fn main() {
         read_config_file(file)
     };
     info!("Reading file data from {file_name}");
-    let file_data: ConfigFile = toml::from_str(&toml_string).unwrap_or_else(|err| {
+    let file_data = ConfigFile::parse(&toml_string).unwrap_or_else(|err| {
         error!("{file_name}: {err}");
         exit(exitcode::CONFIG);
     });

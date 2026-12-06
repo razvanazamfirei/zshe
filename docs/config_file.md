@@ -5,6 +5,7 @@ Create a file called `xshe.toml` in `~/.config`. This is a [TOML file][TOML] tha
 [![Click for an example `xshe.toml` configuration][icon-example]][example]
 
 One variable is set per line.
+Quote dates and numbers to export them as text, for example `RELEASE_DATE = '2026-12-05'` or `PORT = '8080'`.
 For names that work in all three shells, use ASCII letters, digits, and underscores and start with a letter or underscore.
 The file is read in order from top to bottom,
 so you can use variables that appear earlier in the file to define ones that appear later on.

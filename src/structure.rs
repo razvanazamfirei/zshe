@@ -13,36 +13,140 @@
 
 //! Defines the structure of the TOML configuration file.
 
+use std::borrow::Cow;
+
 use indexmap::IndexMap;
-use serde::Deserialize;
-use std::collections::HashMap;
+use toml::Spanned;
+use toml::de::{DeArray, DeTable, DeValue};
 
-pub(crate) type EnvironmentVariables = IndexMap<String, EnvVariableOption>;
+type Table<'a, T> = IndexMap<Cow<'a, str>, T>;
+type Node<'a> = Spanned<DeValue<'a>>;
+type Values<'a> = Table<'a, EnvVariableValue<'a>>;
+pub(crate) type EnvironmentVariables<'a> = Table<'a, EnvVariableOption<'a>>;
 
-/// The TOML file to load environment variables from.
-#[derive(Deserialize, Debug, Eq, PartialEq)]
-pub(crate) struct ConfigFile {
-    #[serde(flatten)]
-    pub(crate) vars: EnvironmentVariables,
-
-    // Deprecated
-    pub(crate) shell: Option<HashMap<String, IndexMap<String, EnvVariableValue>>>,
+#[derive(Debug)]
+pub(crate) struct ConfigFile<'a> {
+    pub(crate) vars: EnvironmentVariables<'a>,
+    pub(crate) shell: Option<Table<'a, Values<'a>>>,
 }
 
-#[derive(Deserialize, Debug, Eq, PartialEq)]
-#[serde(untagged)]
-pub(crate) enum EnvVariableOption {
-    General(EnvVariableValue),
-    Specific(IndexMap<String, EnvVariableValue>),
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum EnvVariableOption<'a> {
+    General(EnvVariableValue<'a>),
+    Specific(Values<'a>),
 }
 
-/// Enum of possible environment variable value types.
-#[derive(Deserialize, Debug, Eq, PartialEq)]
-#[serde(untagged)]
-pub(crate) enum EnvVariableValue {
-    // An empty TOML array matches both variants. Treat [] as a path and [[]] as a list.
-    Path(Vec<String>),
-    Array(Vec<Vec<String>>),
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum EnvVariableValue<'a> {
+    Path(Vec<Cow<'a, str>>),
+    Array(Vec<Cow<'a, str>>),
     Set(bool),
-    String(String),
+    String(Cow<'a, str>),
+}
+
+impl<'a> ConfigFile<'a> {
+    pub(crate) fn parse(source: &'a str) -> Result<Self, String> {
+        let mut document = DeTable::parse(source)
+            .map_err(|e| e.to_string())?
+            .into_inner();
+        let values = |node| decode_map(as_table(source, node)?, |node| decode_value(source, node));
+        let shell = document
+            .remove("shell")
+            .map(|node| decode_map(as_table(source, node)?, values))
+            .transpose()
+            .map_err(|e| format!("shell: {e}"))?;
+
+        let vars = decode_map(document, |node| {
+            if node.get_ref().is_table() {
+                values(node).map(EnvVariableOption::Specific)
+            } else {
+                decode_value(source, node).map(EnvVariableOption::General)
+            }
+        })?;
+        Ok(Self { vars, shell })
+    }
+}
+
+fn decode_map<'a, T>(
+    table: DeTable<'a>,
+    decode: impl Fn(Node<'a>) -> Result<T, String>,
+) -> Result<Table<'a, T>, String> {
+    let mut result = Table::with_capacity(table.len());
+    for (key, node) in table {
+        let key = key.into_inner();
+        let value = decode(node).map_err(|e| format!("{key}: {e}"))?;
+        result.insert(key, value);
+    }
+    Ok(result)
+}
+
+fn as_table<'a>(source: &str, node: Node<'a>) -> Result<DeTable<'a>, String> {
+    let offset = node.span().start;
+    match node.into_inner() {
+        DeValue::Table(table) => Ok(table),
+        other => Err(type_error(source, offset, "a table", &other)),
+    }
+}
+
+fn decode_value<'a>(source: &str, node: Node<'a>) -> Result<EnvVariableValue<'a>, String> {
+    let offset = node.span().start;
+    match node.into_inner() {
+        DeValue::String(text) => Ok(EnvVariableValue::String(text)),
+        DeValue::Boolean(flag) => Ok(EnvVariableValue::Set(flag)),
+        DeValue::Array(items) => decode_array(source, items),
+        other => Err(type_error(
+            source,
+            offset,
+            "a string, boolean, or array",
+            &other,
+        )),
+    }
+}
+
+fn decode_array<'a>(source: &str, items: DeArray<'a>) -> Result<EnvVariableValue<'a>, String> {
+    // [] is a path. [[]] is a fish list with zero elements.
+    let nested = items.first().is_some_and(|item| item.get_ref().is_array());
+    let mut values = Vec::with_capacity(items.len());
+    for item in items {
+        if nested {
+            let offset = item.span().start;
+            let group = match item.into_inner() {
+                DeValue::Array(group) => group,
+                other => return Err(type_error(source, offset, "an array of strings", &other)),
+            };
+            for element in group {
+                values.push(array_string(source, element)?);
+            }
+        } else {
+            values.push(array_string(source, item)?);
+        }
+    }
+    Ok(if nested {
+        EnvVariableValue::Array(values)
+    } else {
+        EnvVariableValue::Path(values)
+    })
+}
+
+fn array_string<'a>(source: &str, node: Node<'a>) -> Result<Cow<'a, str>, String> {
+    let offset = node.span().start;
+    match node.into_inner() {
+        DeValue::String(text) => Ok(text),
+        other => Err(type_error(source, offset, "a string", &other)),
+    }
+}
+
+fn type_error(source: &str, offset: usize, expected: &str, actual: &DeValue<'_>) -> String {
+    let (line, column) = line_column(source, offset);
+    format!(
+        "expected {expected}, found {} at line {line}, column {column}",
+        actual.type_str()
+    )
+}
+
+pub(crate) fn line_column(source: &str, offset: usize) -> (usize, usize) {
+    let prefix = &source[..offset];
+    let line = prefix.bytes().filter(|&c| c == b'\n').count() + 1;
+    let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+    (line, column)
 }

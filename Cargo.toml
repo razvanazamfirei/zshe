@@ -22,9 +22,8 @@ lto = "thin"
 clap = { version = "4.6", features = ["derive", "wrap_help"] }
 clap-verbosity-flag = "3"
 exitcode = "1.1.2"
-toml = { version = "1.2", default-features = false, features = ["std", "serde", "parse", "preserve_order"] }
-serde = { version = "1.0.192", features = ["derive"] }
-indexmap = { version = "2.1.0", features = ["serde"] }
+toml = { version = "1.2", default-features = false, features = ["std", "parse", "preserve_order"] }
+indexmap = "2.1.0"
 human-panic = "2"
 log = "0.4.20"
 env_logger = { version = "0.11", default-features = false, features = ["auto-color"] }

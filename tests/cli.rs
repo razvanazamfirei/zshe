@@ -45,6 +45,62 @@ fn rejects_invalid_configuration_before_writing_script() {
 }
 
 #[test]
+fn invalid_toml_types_identify_the_key_and_source_position() {
+    for (assignment, key, diagnostic) in [
+        ("DATE = 2024-01-01", "DATE", "datetime at line 2, column 8"),
+        ("PORT = 123", "PORT", "integer at line 2, column 8"),
+        (
+            "BAD.fish = [['é', 7]]",
+            "BAD: fish",
+            "integer at line 2, column 19",
+        ),
+        ("BAD = ['ok', ['bad']]", "BAD", "array at line 2, column 14"),
+        (
+            "BAD = [['ok'], 'bad']",
+            "BAD",
+            "string at line 2, column 16",
+        ),
+        (
+            "[shell.zsh]\nBAD = 2.5",
+            "shell: zsh: BAD",
+            "float at line 3, column 7",
+        ),
+    ] {
+        let config = format!("GOOD = true\n{assignment}");
+        let output = xshe().args(["fish", "-t", &config]).output().unwrap();
+        assert_eq!(output.status.code(), Some(exitcode::CONFIG), "{config}");
+        assert!(output.stdout.is_empty(), "{config}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains(&format!("{key}: expected")), "{stderr}");
+        assert!(stderr.contains(diagnostic), "{stderr}");
+    }
+    let quoted = "DATE = '2024-01-01'\nPORT = '00123'";
+    assert_eq!(
+        stdout(xshe().args(["fish", "-t", quoted]).output().unwrap()),
+        "set -gx DATE '2024-01-01'\nset -gx PORT '00123'\n"
+    );
+}
+
+#[test]
+fn selected_values_with_nul_bytes_fail_before_writing_script() {
+    for (shell, assignment) in [
+        ("bash", r#"BAD = "a\u0000b""#),
+        ("zsh", r#"BAD = ["a", "\u0000"]"#),
+        ("fish", r#"BAD.fish = [["a"], ["$(echo \u0000)"]]"#),
+    ] {
+        let config = format!("GOOD = true\n{assignment}");
+        let output = xshe().args([shell, "-t", &config]).output().unwrap();
+        assert_eq!(output.status.code(), Some(exitcode::DATAERR), "{config}");
+        assert!(output.stdout.is_empty(), "{config}");
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("BAD: shell values cannot contain a NUL byte")
+        );
+    }
+}
+
+#[test]
 fn validates_names_for_the_selected_shell() {
     let config = "'ÉTÉ'.fish = true\n'9items'.fish = false";
     assert_eq!(
