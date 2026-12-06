@@ -214,21 +214,48 @@ fn default_file_uses_an_absolute_config_directory() {
         fs::write(dir.join("xshe.toml"), format!("SOURCE = '{value}'")).unwrap();
     }
     fs::write(home.join("xshe.toml"), "SOURCE = 'cwd'").unwrap();
-    let run = |xdg: &Path| {
-        stdout(
-            xshe()
-                .arg("bash")
-                .current_dir(&home)
-                .env("HOME", &home)
-                .env("XDG_CONFIG_HOME", xdg)
-                .output()
-                .unwrap(),
-        )
-    };
-    assert_eq!(run(Path::new("")), "export SOURCE='home'\n");
-    assert_eq!(run(Path::new("relative")), "export SOURCE='home'\n");
-    assert_eq!(run(&home.join("relative")), "export SOURCE='override'\n");
-    fs::remove_dir_all(home).unwrap();
+    let relative = home.join("relative");
+    let outputs = [Path::new(""), Path::new("relative"), relative.as_path()].map(|xdg| {
+        xshe()
+            .arg("bash")
+            .current_dir(&home)
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", xdg)
+            // An empty value counts as unset.
+            .env("XSHE_CONFIG", "")
+            .output()
+            .unwrap()
+    });
+    // Clean up before asserting so a failure does not leave the directory behind.
+    fs::remove_dir_all(&home).unwrap();
+    assert_eq!(
+        outputs.map(stdout),
+        [
+            "export SOURCE='home'\n",
+            "export SOURCE='home'\n",
+            "export SOURCE='override'\n"
+        ]
+    );
+}
+
+#[test]
+fn unknown_shell_keys_warn() {
+    let output = xshe()
+        .args([
+            "bash",
+            "-t",
+            "HISTFILE.bsh = 'x'\nHISTFILE._ = 'y'\n[shell._]\nA = 'z'",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(stdout(output.clone()), "export HISTFILE='y'\n");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    for warning in [
+        r#"HISTFILE: unknown shell "bsh""#,
+        r#"shell: unknown shell "_""#,
+    ] {
+        assert!(stderr.contains(warning), "{stderr}");
+    }
 }
 
 #[cfg(unix)]
@@ -373,9 +400,17 @@ mod shells {
             LOCATIONS = ['', '~root', '~root/a b', '\~root', '~root$SUFFIX']
         "#;
         let inspect = r#"test "$LOCATIONS" = ":${root_home}:${root_home}/a b:~root:${root_home}-suffix" && echo ok"#;
-        for (shell, options) in [
-            ("bash", &["--noprofile", "--norc"][..]),
-            ("zsh", &["-f"][..]),
+        for (shell, options, script) in [
+            (
+                "bash",
+                &["--noprofile", "--norc"][..],
+                "export DIRS=~root:~root/'a b'\n",
+            ),
+            (
+                "zsh",
+                &["-f"][..],
+                "export DIRS=\"$(setopt nonomatch; printf '%s' ~root)\":\"$(setopt nonomatch; printf '%s' ~root/)\"'a b'\n",
+            ),
         ] {
             assert_eq!(
                 stdout(
@@ -384,7 +419,7 @@ mod shells {
                         .output()
                         .unwrap()
                 ),
-                "export DIRS=~root:~root/'a b'\n"
+                script
             );
             assert_eq!(
                 source(shell, options, "root_home=~root", config, inspect),
@@ -402,5 +437,22 @@ mod shells {
             ),
             "/tmp/shared docs/drafts\n"
         );
+        // An unknown name stays literal and does not abort the rest of the script.
+        for (shell, options) in [
+            ("bash", &["--noprofile", "--norc"][..]),
+            ("zsh", &["-f"][..]),
+        ] {
+            assert_eq!(
+                source(
+                    shell,
+                    options,
+                    "",
+                    "MISSING = ['~xshe-no-such-user/x', '~xshe-no-such-user']\nAFTER = 'set'",
+                    r#"printf '%s\n' "$MISSING" "$AFTER""#
+                ),
+                "~xshe-no-such-user/x:~xshe-no-such-user\nset\n",
+                "{shell}"
+            );
+        }
     }
 }

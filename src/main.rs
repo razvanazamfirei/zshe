@@ -53,9 +53,11 @@ fn main() {
         .init();
 
     // Explicit input modes take precedence over the configured default file.
-    let file = cli_options
-        .file
-        .or_else(|| env::var_os("XSHE_CONFIG").map(PathBuf::from));
+    let file = cli_options.file.or_else(|| {
+        env::var_os("XSHE_CONFIG")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from)
+    });
     let (toml_string, file_name) = if let Some(text) = cli_options.text {
         (text, String::from("<STRING>"))
     } else if cli_options.pipe || file.as_deref() == Some(Path::new("-")) {
@@ -117,7 +119,7 @@ fn exit_with_file_error(kind: ErrorKind, file_name: &str, file_option_set: bool)
                     "Make sure that you have a xshe.toml file in the default location\n\
                     or try setting --file to point to a custom location"
                 }
-                true => "Is --file set correctly?",
+                true => "Is --file or $XSHE_CONFIG set correctly?",
             };
 
             error!("The file {:?} does not exist\n{}", file_name, help_msg);

@@ -33,20 +33,16 @@ fn name_len(text: &str) -> usize {
 }
 
 /// Keep a terminating slash outside quotes so the shell can expand the home directory.
-fn tilde_prefix(input: &str, shell: Shell) -> Option<&str> {
+fn tilde_prefix(input: &str) -> Option<&str> {
     let rest = input.strip_prefix('~')?;
-    let named_home = shell != Shell::Fish && rest.starts_with(name_char);
-    let end = if named_home {
+    let end = if rest.starts_with(name_char) {
         rest.find(|c| !(name_char(c) || matches!(c, '-' | '.')))
             .unwrap_or(rest.len())
     } else {
-        name_len(rest)
+        0
     };
-    let mut prefix_len = 1 + end;
-    if (end == 0 || named_home) && rest[end..].starts_with('/') {
-        prefix_len += 1;
-    }
-    Some(&input[..prefix_len])
+    let slash = usize::from(rest[end..].starts_with('/'));
+    Some(&input[..1 + end + slash])
 }
 
 fn diagnostic(input: &str, offset: usize, message: &str) -> String {
@@ -62,53 +58,55 @@ enum TextMode {
 
 /// Advance to the next expansion or closing parenthesis. Copy only when removing escapes.
 fn take_text<'a>(key: &str, input: &'a str, pos: &mut usize, mode: TextMode) -> Cow<'a, str> {
-    let terminator = match mode {
-        TextMode::Literal => '$',
-        TextMode::Command => ')',
+    let special: &[char] = match mode {
+        TextMode::Literal => &['\\', '$'],
+        TextMode::Command => &['\\', '(', ')'],
     };
+    // Parentheses nested inside a command must close before the command does.
+    let mut depth = 0;
     let mut start = *pos;
     let mut decoded = String::new();
     loop {
-        let Some(skip) = input[*pos..].find(['\\', terminator]) else {
+        let Some(skip) = input[*pos..].find(special) else {
             *pos = input.len();
             break;
         };
         *pos += skip;
         let marker = *pos;
         let next = input[marker + 1..].chars().next();
-        if input.as_bytes()[marker] == terminator as u8 {
-            if matches!(mode, TextMode::Command)
-                || next.is_some_and(|c| c == '(' || c == '{' || name_char(c))
-            {
-                break;
-            }
-            log::warn!(
+        match input.as_bytes()[marker] {
+            b')' if depth == 0 => break,
+            b'$' if next.is_some_and(|c| c == '(' || c == '{' || name_char(c)) => break,
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            b'$' => log::warn!(
                 "{key}: {}",
                 diagnostic(
                     input,
                     marker,
                     "Expected a variable name or command after '$'"
                 )
-            );
-        } else if let Some(c) = next {
-            let escaped = c == '\\'
-                || match mode {
-                    TextMode::Literal => matches!(c, '$' | '~'),
-                    TextMode::Command => matches!(c, '(' | ')'),
-                };
-            if escaped {
-                decoded.push_str(&input[start..marker]);
-                start = marker + 1;
-            } else {
-                log::warn!(
+            ),
+            _ => match next {
+                Some(c)
+                    if c == '\\'
+                        || match mode {
+                            TextMode::Literal => matches!(c, '$' | '~'),
+                            TextMode::Command => matches!(c, '(' | ')'),
+                        } =>
+                {
+                    decoded.push_str(&input[start..marker]);
+                    start = marker + 1;
+                    *pos += c.len_utf8();
+                }
+                Some(_) => log::warn!(
                     "{key}: {}",
                     diagnostic(input, marker, "Unrecognized backslash escape")
-                );
-            }
-        } else {
-            log::warn!("{key}: {}", diagnostic(input, marker, "Trailing backslash"));
+                ),
+                None => log::warn!("{key}: {}", diagnostic(input, marker, "Trailing backslash")),
+            },
         }
-        *pos = marker + 1 + next.map_or(0, char::len_utf8);
+        *pos += 1;
     }
     let tail = &input[start..*pos];
     if decoded.is_empty() {
@@ -124,7 +122,21 @@ fn take_variable<'a>(shell: Shell, input: &'a str, pos: &mut usize) -> Result<&'
     let start = *pos;
     let rest = &input[start..];
     let Some(braced) = rest.strip_prefix('{') else {
-        *pos += name_len(rest);
+        // Bash names are ASCII, so stop where Bash would stop.
+        let len = match shell {
+            Shell::Bash => rest
+                .find(|c: char| !(c == '_' || c.is_ascii_alphanumeric()))
+                .unwrap_or(rest.len()),
+            Shell::Zsh | Shell::Fish => name_len(rest),
+        };
+        if len == 0 {
+            return Err(diagnostic(
+                input,
+                start,
+                "Invalid parameter name for this shell",
+            ));
+        }
+        *pos += len;
         return Ok(&input[start..*pos]);
     };
 
@@ -132,9 +144,11 @@ fn take_variable<'a>(shell: Shell, input: &'a str, pos: &mut usize) -> Result<&'
     let end = start + 1 + name.len();
     let suffix_len = match &input.as_bytes()[end..] {
         [b'}', ..] => 1,
-        [b'-', b'}', ..] if !name.is_empty() => 2,
-        [b':', b'-', b'}', ..] if !name.is_empty() => 3,
-        [] => return Err(diagnostic(input, start - 1, "Unclosed shell variable")),
+        [b'-', b'}', ..] => 2,
+        [b':', b'-', b'}', ..] => 3,
+        [] | [b'-'] | [b':'] | [b':', b'-'] => {
+            return Err(diagnostic(input, start - 1, "Unclosed shell variable"));
+        }
         _ => {
             return Err(diagnostic(
                 input,
@@ -144,7 +158,10 @@ fn take_variable<'a>(shell: Shell, input: &'a str, pos: &mut usize) -> Result<&'
         }
     };
     *pos = end + suffix_len;
-    if name.is_empty() || shell == Shell::Fish {
+    if name.is_empty() {
+        return Err(diagnostic(input, start, "Empty shell variable name"));
+    }
+    if shell == Shell::Fish {
         return Ok(name);
     }
     if !super::valid_name(name, shell) && !name.bytes().all(|c| c.is_ascii_digit()) {
@@ -165,7 +182,7 @@ pub(super) fn parse_value<'a>(
 ) -> Result<(), String> {
     let mut pos = 0;
     let mut emitted = false;
-    if let Some(prefix) = tilde_prefix(input, shell) {
+    if let Some(prefix) = tilde_prefix(input) {
         pos = prefix.len();
         emit(Part::Tilde(prefix));
         emitted = true;
@@ -195,13 +212,7 @@ pub(super) fn parse_value<'a>(
                 }
                 Part::Command(command)
             }
-            _ => {
-                let reference = take_variable(shell, input, &mut pos)?;
-                if reference.is_empty() {
-                    continue;
-                }
-                Part::Variable(reference)
-            }
+            _ => Part::Variable(take_variable(shell, input, &mut pos)?),
         };
         emit(part);
         emitted = true;
@@ -250,8 +261,43 @@ mod test_parsing {
     fn test_tilde_named() {
         assert_parses(
             "~superatomic/.config/xshe.toml",
-            vec![Tilde("~superatomic"), Literal("/.config/xshe.toml".into())],
+            vec![Tilde("~superatomic/"), Literal(".config/xshe.toml".into())],
         )
+    }
+
+    #[test]
+    fn test_tilde_named_with_dash_and_dot() {
+        assert_parses("~team-docs.v2", vec![Tilde("~team-docs.v2")])
+    }
+
+    #[test]
+    fn test_nested_command() {
+        assert_parses(
+            "$(echo $(date) (x))",
+            vec![Command("echo $(date) (x)".into())],
+        )
+    }
+
+    #[test]
+    fn test_invalid_variable_names() {
+        for (shell, input) in [
+            (Shell::Bash, "$É"),
+            (Shell::Bash, "${É}"),
+            (Shell::Fish, "x${}y"),
+            (Shell::Zsh, "${}"),
+        ] {
+            assert!(
+                parse_value(shell, "TEST", input, |_| {}).is_err(),
+                "{shell:?} {input}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_bash_variable_stops_at_non_ascii() {
+        let mut parts = Vec::new();
+        parse_value(Shell::Bash, "TEST", "$HOMEé", |part| parts.push(part)).unwrap();
+        assert_eq!(parts, vec![Variable("HOME"), Literal("é".into())]);
     }
 
     #[test]
@@ -265,6 +311,19 @@ mod test_parsing {
                 Variable("PATH"),
             ],
         )
+    }
+
+    #[test]
+    fn test_lone_dollar_before_variable() {
+        assert_parses("$$HOME", vec![Literal("$".into()), Variable("HOME")])
+    }
+
+    #[test]
+    fn test_unclosed_variable_suffix() {
+        for input in ["${HOME", "${HOME-", "${HOME:", "${HOME:-"] {
+            let err = parse_value(Shell::Bash, "TEST", input, |_| {}).unwrap_err();
+            assert!(err.starts_with("Unclosed shell variable"), "{input}: {err}");
+        }
     }
 
     #[test]

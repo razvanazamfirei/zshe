@@ -38,6 +38,12 @@ pub(crate) fn to_shell_source(config: &ConfigFile, shell: Shell) -> Result<Strin
         let value = match option {
             EnvVariableOption::General(value) => value,
             EnvVariableOption::Specific(overrides) => {
+                for key in overrides
+                    .keys()
+                    .filter(|key| *key != "_" && Shell::from_str(key, false).is_err())
+                {
+                    log::warn!("{name}: unknown shell {key:?}");
+                }
                 let Some(value) = overrides.get(shell_name).or_else(|| overrides.get("_")) else {
                     continue;
                 };
@@ -47,12 +53,14 @@ pub(crate) fn to_shell_source(config: &ConfigFile, shell: Shell) -> Result<Strin
         write_variable(&mut output, shell, name, value)?;
     }
 
-    if let Some(overrides) = config
-        .shell
-        .as_ref()
-        .and_then(|shells| shells.get(shell_name))
-    {
-        for (name, value) in overrides {
+    if let Some(shells) = &config.shell {
+        for key in shells
+            .keys()
+            .filter(|key| Shell::from_str(key, false).is_err())
+        {
+            log::warn!("shell: unknown shell {key:?}");
+        }
+        for (name, value) in shells.get(shell_name).into_iter().flatten() {
             write_variable(&mut output, shell, name, value)?;
         }
     }
@@ -152,12 +160,22 @@ fn write_value(output: &mut String, shell: Shell, name: &str, value: &str) -> Re
             single_quote(output, shell, &command);
             output.push_str(r#")""#);
         }
+        // Zsh aborts the whole script on an unknown named directory, so only Bash expands names inline.
         Tilde(prefix)
-            if prefix.ends_with('/') || (value == prefix && (shell != Fish || prefix == "~")) =>
+            if (prefix.ends_with('/') || value == prefix)
+                && (shell == Bash || matches!(prefix, "~" | "~/")) =>
         {
             output.push_str(prefix);
         }
-        Tilde(prefix) => write!(output, r#""$(printf '%s' {prefix})""#).unwrap(),
+        Tilde(prefix) => {
+            // Without NOMATCH, Zsh keeps an unknown name literal, as Bash does.
+            let options = if shell == Zsh {
+                "setopt nonomatch; "
+            } else {
+                ""
+            };
+            write!(output, r#""$({options}printf '%s' {prefix})""#).unwrap();
+        }
     })
 }
 
@@ -450,7 +468,7 @@ mod test_conversion {
             // language=sh
             hashmap! {
                 Bash => r#"export HOME=~superatomic"#,
-                Zsh => r#"export HOME=~superatomic"#,
+                Zsh => r#"export HOME="$(setopt nonomatch; printf '%s' ~superatomic)""#,
                 Fish => r#"set -gx HOME "$(printf '%s' ~superatomic)""#,
             },
         )

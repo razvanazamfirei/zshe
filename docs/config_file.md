@@ -53,7 +53,7 @@ To use a literal tilde character at the beginning of a value, write `\~`.
 
 Bash and Zsh resolve `~user` and `~user/path` when the generated script is sourced.
 In Zsh, you can also use a named directory defined earlier with `hash -d`.
-For an unknown name, Bash keeps the tilde literal and Zsh reports a lookup error with its default options.
+For an unknown name, Bash and Zsh keep the tilde literal.
 
 ##### Expanding environment variables
 
@@ -78,13 +78,13 @@ Use syntax like `$(command)` to inline shell commands in values:
 EDITOR = '$(which nano)'
 ```
 
-You can escape parentheses characters (`)`) characters within shell commands
-by escaping them with a backslash (i.e. `\)`).
+Balanced parentheses inside a command, such as a nested `$(command)`, need no escaping.
+To use an unbalanced parenthesis, escape it with a backslash (i.e. `\)`).
 
 ?> If you use double quotes to surround values in your `xshe.toml` file,
-   you must double escape backslashes, like so: `DOUBLE = "\\"`.
+   you must double escape backslashes. A literal backslash is `DOUBLE = "\\\\"`.
    If you use single quotes, which is recommended unless you need to use double quotes,
-   just use one backslash: `SINGLE = '\'`.
+   it is `SINGLE = '\\'`.
 
 
 #### Dealing with `PATH` variables
