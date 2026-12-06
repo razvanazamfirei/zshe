@@ -168,6 +168,23 @@ fn malformed_expansion_names_the_variable_and_unicode_position() {
 }
 
 #[test]
+fn bash_and_zsh_reject_invalid_braced_parameter_names() {
+    for shell in ["bash", "zsh"] {
+        let output = xshe()
+            .args([shell, "-t", "GOOD = true\nBAD = '${12things}'"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(exitcode::DATAERR));
+        assert!(output.stdout.is_empty());
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("BAD: Invalid parameter name for this shell at value line 1, column 3")
+        );
+    }
+}
+
+#[test]
 fn closed_output_pipe_exits_successfully() {
     let mut child = xshe()
         .args(["fish", "--pipe"])
@@ -227,12 +244,12 @@ mod shells {
         LEGACY = [['$BASE', 'last']]
     "#;
 
-    fn source(shell: &str, options: &[&str], config: &str, inspect: &str) -> String {
+    fn source(shell: &str, options: &[&str], setup: &str, config: &str, inspect: &str) -> String {
         let script = stdout(xshe().args([shell, "--text", config]).output().unwrap());
         let output = Command::new(shell)
             .args(options)
             .arg("-c")
-            .arg(format!("{script}\n{inspect}"))
+            .arg(format!("{setup}\n{script}\n{inspect}"))
             .env_remove("BASH_ENV")
             .env("HOME", "/tmp/xshe's home")
             .env("SEARCH", "/a:/b")
@@ -246,6 +263,7 @@ mod shells {
         let actual = source(
             "fish",
             &["--no-config"],
+            "",
             CONFIG,
             r#"
             printf '%s\0' (count $ITEMPATH) $ITEMPATH (count $SEARCH) $SEARCH $LEGACY
@@ -280,7 +298,7 @@ mod shells {
             ("zsh", &["-f"][..]),
         ] {
             assert_eq!(
-                source(shell, options, CONFIG, inspect),
+                source(shell, options, "", CONFIG, inspect),
                 "two words:x:y::O'Brien:first\nsecond:\0/new dir:/a:/b\0initial\0",
                 "{shell}"
             );
@@ -303,10 +321,86 @@ mod shells {
             ("fish", &["--no-config"][..]),
         ] {
             assert_eq!(
-                source(shell, options, config, inspect),
+                source(shell, options, "", config, inspect),
                 format!("{home}\n{home}:{home}/quoted dir:{home}/two words:{home}/~literal:~\n~\n"),
                 "{shell}"
             );
         }
+    }
+
+    #[test]
+    fn bash_and_zsh_preserve_parameters_and_functions_under_nounset() {
+        let setup = r#"
+            set -eu
+            set -- one two three four five six seven eight nine ten
+            unset -v XSHE_MISSING xshe_function
+            xshe_function() { printf 'kept'; }
+            XSHE_PRESENT='two words'
+        "#;
+        let config = r#"
+            xshe_function = false
+            TENTH = '${10}'
+            BARE = '$10'
+            OPTIONAL = ['${XSHE_MISSING-}', '${XSHE_PRESENT:-}', '${XSHE_MISSING:-}']
+        "#;
+        let inspect = r#"printf '%s\n' "$TENTH" "$BARE" "$OPTIONAL"; xshe_function"#;
+        for (shell, options, bare) in [
+            ("bash", &["--noprofile", "--norc"][..], "one0"),
+            ("zsh", &["-f"][..], "ten"),
+        ] {
+            assert_eq!(
+                source(shell, options, setup, config, inspect),
+                format!("ten\n{bare}\n:two words:\nkept"),
+                "{shell}"
+            );
+        }
+        assert_eq!(
+            source(
+                "fish",
+                &["--no-config"],
+                "set -e XSHE_MISSING",
+                "OPTIONAL = 'x${XSHE_MISSING-}y'",
+                "echo $OPTIONAL"
+            ),
+            "xy\n"
+        );
+    }
+
+    #[test]
+    fn bash_and_zsh_expand_named_homes_in_path_entries() {
+        let config = r#"
+            SUFFIX = '-suffix'
+            LOCATIONS = ['', '~root', '~root/a b', '\~root', '~root$SUFFIX']
+        "#;
+        let inspect = r#"test "$LOCATIONS" = ":${root_home}:${root_home}/a b:~root:${root_home}-suffix" && echo ok"#;
+        for (shell, options) in [
+            ("bash", &["--noprofile", "--norc"][..]),
+            ("zsh", &["-f"][..]),
+        ] {
+            assert_eq!(
+                stdout(
+                    xshe()
+                        .args([shell, "-t", "DIRS = ['~root', '~root/a b']"])
+                        .output()
+                        .unwrap()
+                ),
+                "export DIRS=~root:~root/'a b'\n"
+            );
+            assert_eq!(
+                source(shell, options, "root_home=~root", config, inspect),
+                "ok\n",
+                "{shell}"
+            );
+        }
+        assert_eq!(
+            source(
+                "zsh",
+                &["-f"],
+                "hash -d 'team-docs.v2=/tmp/shared docs'",
+                "DOCS = '~team-docs.v2/drafts'",
+                "print -r -- \"$DOCS\""
+            ),
+            "/tmp/shared docs/drafts\n"
+        );
     }
 }

@@ -12,11 +12,13 @@
 // limitations under the License.
 
 //! Scan expansions in a TOML string. Offsets are UTF-8 byte boundaries.
+use crate::cli::Shell;
 use std::borrow::Cow;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum Part<'a> {
     Literal(Cow<'a, str>),
+    /// Text following the dollar sign in the generated shell reference.
     Variable(&'a str),
     Command(Cow<'a, str>),
     Tilde(&'a str),
@@ -28,6 +30,23 @@ fn name_char(c: char) -> bool {
 
 fn name_len(text: &str) -> usize {
     text.find(|c| !name_char(c)).unwrap_or(text.len())
+}
+
+/// Keep a terminating slash outside quotes so the shell can expand the home directory.
+fn tilde_prefix(input: &str, shell: Shell) -> Option<&str> {
+    let rest = input.strip_prefix('~')?;
+    let named_home = shell != Shell::Fish && rest.starts_with(name_char);
+    let end = if named_home {
+        rest.find(|c| !(name_char(c) || matches!(c, '-' | '.')))
+            .unwrap_or(rest.len())
+    } else {
+        name_len(rest)
+    };
+    let mut prefix_len = 1 + end;
+    if (end == 0 || named_home) && rest[end..].starts_with('/') {
+        prefix_len += 1;
+    }
+    Some(&input[..prefix_len])
 }
 
 fn diagnostic(input: &str, offset: usize, message: &str) -> String {
@@ -100,21 +119,55 @@ fn take_text<'a>(key: &str, input: &'a str, pos: &mut usize, mode: TextMode) -> 
     }
 }
 
+/// Return the reference to emit after `$`, preserving Bash and Zsh parameter syntax.
+fn take_variable<'a>(shell: Shell, input: &'a str, pos: &mut usize) -> Result<&'a str, String> {
+    let start = *pos;
+    let rest = &input[start..];
+    let Some(braced) = rest.strip_prefix('{') else {
+        *pos += name_len(rest);
+        return Ok(&input[start..*pos]);
+    };
+
+    let name = &braced[..name_len(braced)];
+    let end = start + 1 + name.len();
+    let suffix_len = match &input.as_bytes()[end..] {
+        [b'}', ..] => 1,
+        [b'-', b'}', ..] if !name.is_empty() => 2,
+        [b':', b'-', b'}', ..] if !name.is_empty() => 3,
+        [] => return Err(diagnostic(input, start - 1, "Unclosed shell variable")),
+        _ => {
+            return Err(diagnostic(
+                input,
+                end,
+                "Invalid character in shell variable",
+            ));
+        }
+    };
+    *pos = end + suffix_len;
+    if name.is_empty() || shell == Shell::Fish {
+        return Ok(name);
+    }
+    if !super::valid_name(name, shell) && !name.bytes().all(|c| c.is_ascii_digit()) {
+        return Err(diagnostic(
+            input,
+            start + 1,
+            "Invalid parameter name for this shell",
+        ));
+    }
+    Ok(&input[start..*pos])
+}
+
 pub(super) fn parse_value<'a>(
+    shell: Shell,
     key: &str,
     input: &'a str,
     mut emit: impl FnMut(Part<'a>),
 ) -> Result<(), String> {
     let mut pos = 0;
     let mut emitted = false;
-    if let Some(rest) = input.strip_prefix('~') {
-        // Keep the slash in a native ~/ prefix so it can be emitted outside shell quotes.
-        pos = if rest.starts_with('/') {
-            2
-        } else {
-            1 + name_len(rest)
-        };
-        emit(Part::Tilde(&input[..pos]));
+    if let Some(prefix) = tilde_prefix(input, shell) {
+        pos = prefix.len();
+        emit(Part::Tilde(prefix));
         emitted = true;
     }
 
@@ -143,30 +196,11 @@ pub(super) fn parse_value<'a>(
                 Part::Command(command)
             }
             _ => {
-                let braced = input.as_bytes()[pos] == b'{';
-                if braced {
-                    pos += 1;
-                }
-                let start = pos;
-                pos += name_len(&input[pos..]);
-                let name = &input[start..pos];
-                if braced {
-                    match input.as_bytes().get(pos) {
-                        Some(b'}') => pos += 1,
-                        None => return Err(diagnostic(input, dollar, "Unclosed shell variable")),
-                        _ => {
-                            return Err(diagnostic(
-                                input,
-                                pos,
-                                "Invalid character in shell variable",
-                            ));
-                        }
-                    }
-                }
-                if name.is_empty() {
+                let reference = take_variable(shell, input, &mut pos)?;
+                if reference.is_empty() {
                     continue;
                 }
-                Part::Variable(name)
+                Part::Variable(reference)
             }
         };
         emit(part);
@@ -185,7 +219,7 @@ mod test_parsing {
 
     fn assert_parses(input: &str, expected: Vec<Part<'_>>) {
         let mut parts = Vec::new();
-        parse_value("TEST", input, |part| parts.push(part)).unwrap();
+        parse_value(Shell::Fish, "TEST", input, |part| parts.push(part)).unwrap();
         assert_eq!(parts, expected);
     }
 

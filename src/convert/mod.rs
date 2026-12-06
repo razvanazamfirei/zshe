@@ -98,7 +98,7 @@ fn write_variable(
                 (Fish, true) => ("set -gx ", " 1"),
                 (Fish, false) => ("set -ge ", ""),
                 (Bash | Zsh, true) => ("export ", "=1"),
-                (Bash | Zsh, false) => ("unset ", ""),
+                (Bash | Zsh, false) => ("unset -v ", ""),
             };
             write!(output, "{prefix}{name}{suffix}").unwrap();
             Ok(())
@@ -144,16 +144,19 @@ fn write_value(output: &mut String, shell: Shell, name: &str, value: &str) -> Re
     if value.contains('\0') {
         return Err("shell values cannot contain a NUL byte".into());
     }
-    parser::parse_value(name, value, |part| match part {
+    parser::parse_value(shell, name, value, |part| match part {
         Literal(text) => single_quote(output, shell, &text),
-        Variable(name) => write!(output, r#""${name}""#).unwrap(),
+        Variable(reference) => write!(output, r#""${reference}""#).unwrap(),
         Command(command) => {
             output.push_str(r#""$(eval "#);
             single_quote(output, shell, &command);
             output.push_str(r#")""#);
         }
-        Tilde("~/") => output.push_str("~/"),
-        Tilde("~") if value == "~" => output.push('~'),
+        Tilde(prefix)
+            if prefix.ends_with('/') || (value == prefix && (shell != Fish || prefix == "~")) =>
+        {
+            output.push_str(prefix);
+        }
         Tilde(prefix) => write!(output, r#""$(printf '%s' {prefix})""#).unwrap(),
     })
 }
@@ -303,8 +306,8 @@ mod test_conversion {
             },
             // language=sh
             hashmap! {
-                Bash => r#"unset HOMEBREW_NO_ANALYTICS"#,
-                Zsh => r#"unset HOMEBREW_NO_ANALYTICS"#,
+                Bash => r#"unset -v HOMEBREW_NO_ANALYTICS"#,
+                Zsh => r#"unset -v HOMEBREW_NO_ANALYTICS"#,
                 Fish => r#"set -ge HOMEBREW_NO_ANALYTICS"#,
             },
         )
@@ -412,8 +415,8 @@ mod test_conversion {
             },
             // language=sh
             hashmap! {
-                Bash => r#"export AN_EXAMPLE="$HOME"'less'"#,
-                Zsh => r#"export AN_EXAMPLE="$HOME"'less'"#,
+                Bash => r#"export AN_EXAMPLE="${HOME}"'less'"#,
+                Zsh => r#"export AN_EXAMPLE="${HOME}"'less'"#,
                 Fish => r#"set -gx AN_EXAMPLE "$HOME"'less'"#,
             },
         )
@@ -446,8 +449,8 @@ mod test_conversion {
             },
             // language=sh
             hashmap! {
-                Bash => r#"export HOME="$(printf '%s' ~superatomic)""#,
-                Zsh => r#"export HOME="$(printf '%s' ~superatomic)""#,
+                Bash => r#"export HOME=~superatomic"#,
+                Zsh => r#"export HOME=~superatomic"#,
                 Fish => r#"set -gx HOME "$(printf '%s' ~superatomic)""#,
             },
         )
@@ -546,13 +549,13 @@ mod test_conversion {
             hashmap! {
                 Bash => indoc! (r#"
                     export FOO='bar'
-                    export BAZ="$(printf '%s' ~other)"
+                    export BAZ=~other
                     export ARRAY_TEST="$home":'alone'
                     export NOTHING_CHANGES="$home":'alone'
                     export TTY="$(eval 'tty')"
                     export THE_ECHO="$(eval 'echo ")"')"
                     export XSHE_IS_THE_BEST=1
-                    unset XDG_CONFIG_HOME
+                    unset -v XDG_CONFIG_HOME
                 "#),
                 Zsh => indoc! (r#"
                     export FOO='bar'

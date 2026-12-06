@@ -51,6 +51,10 @@ XDG_DATA_HOME = '~/.local/share'
 The tilde character (`~`) will only have this behavior if it appears at the start of a value.
 To use a literal tilde character at the beginning of a value, write `\~`.
 
+Bash and Zsh resolve `~user` and `~user/path` when the generated script is sourced.
+In Zsh, you can also use a named directory defined earlier with `hash -d`.
+For an unknown name, Bash keeps the tilde literal and Zsh reports a lookup error with its default options.
+
 ##### Expanding environment variables
 
 Use syntax like `$VAR` or `${VAR}` to inline shell environment variables in values:
@@ -60,6 +64,11 @@ CARGO_HOME = '$XDG_DATA_HOME/cargo'
 ```
 
 To use a literal dollar-sign character, escape it with a backslash: `\$`.
+
+Use `${NAME-}` or `${NAME:-}` for an optional variable with an empty fallback.
+For example, `LABEL = 'build${BUILD_SUFFIX-}'` exports `build` when `BUILD_SUFFIX` is unset,
+including when Bash or Zsh runs with `set -u`. A plain `$NAME` still follows the shell's unset-variable setting.
+Bash and Zsh also preserve positional references such as `${10}`.
 
 ##### Expanding shell commands
 
@@ -117,7 +126,7 @@ In addition, you can set variables in the toml to `false` to unset them!
 This isn't syntactic sugar like setting variables' values to `true`; it's its own construct.
 
 As an example, the line `HOMEBREW_NO_ANALYTICS = false` in the `xshe.toml` file will
-expand to `unset HOMEBREW_NO_ANALYTICS;` on **bash** and **zsh**, and to `set -ge HOMEBREW_NO_ANALYTICS;` on **fish**.
+expand to `unset -v HOMEBREW_NO_ANALYTICS` on **bash** and **zsh**, and to `set -ge HOMEBREW_NO_ANALYTICS` on **fish**.
 
 #### Shell-specific environment variables
 
