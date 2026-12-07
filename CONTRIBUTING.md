@@ -26,6 +26,21 @@ cargo package --list --locked
 cargo publish --dry-run --locked
 ```
 
+## Publish a release
+
+Update the package version in `Cargo.toml`, run `cargo check` to refresh `Cargo.lock`, and merge both files into `main` through a pull request. From that commit, tag the version exactly as it appears in the manifest. These commands illustrate version `0.6.1`.
+
+```sh
+git tag -a v0.6.1 -m 'Zshe 0.6.1'
+git push origin v0.6.1
+```
+
+The [Release workflow] tests the tagged commit and builds archives for Linux x86-64, Windows x86-64, and macOS on Intel and Apple Silicon. It authenticates to crates.io through GitHub’s `crates-io` environment using a short-lived token, then publishes a GitHub release with the binaries and their SHA-256 checksums. Prerelease tags produce GitHub prereleases.
+
+To rehearse from `main`, run `gh workflow run release.yml --ref main`. A manual run builds the binaries, authenticates to crates.io, and runs Cargo’s publish dry run. To recover from an interrupted tagged release, rerun its failed jobs. The workflow verifies the checksum of an existing crate version and can finish uploading assets to a draft GitHub release.
+
+[Release workflow]: https://github.com/razvanazamfirei/zshe/actions/workflows/release.yml
+
 ## License
 
 Contributions use the [MIT license](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE), at the recipient’s option, unless you explicitly state otherwise.
