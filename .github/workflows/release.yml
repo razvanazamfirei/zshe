@@ -37,13 +37,13 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          archive="xshe_${TAG}_${TARGET}"
+          archive="zshe_${TAG}_${TARGET}"
           case "$TARGET" in
             *-musl)
-              tar czf "$archive.tar.gz" xshe
-              tar cJf "$archive.tar.xz" xshe ;;
-            *-windows-gnu) zip -j "$archive.zip" xshe.exe ;;
-            *-darwin) zip -j "$archive.zip" xshe ;;
+              tar czf "$archive.tar.gz" zshe
+              tar cJf "$archive.tar.xz" zshe ;;
+            *-windows-gnu) zip -j "$archive.zip" zshe.exe ;;
+            *-darwin) zip -j "$archive.zip" zshe ;;
           esac
           for file in "$archive".*; do
             shasum -a 256 "$file" > "$file.sha256sum"
@@ -53,4 +53,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" "xshe_${TAG}_${TARGET}".* --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" "zshe_${TAG}_${TARGET}".* --repo "$GITHUB_REPOSITORY" --clobber

@@ -252,16 +252,16 @@ mod test_parsing {
     #[test]
     fn test_tilde_blank() {
         assert_parses(
-            "~/.config/xshe.toml",
-            vec![Tilde("~/"), Literal(".config/xshe.toml".into())],
+            "~/.config/zshe.toml",
+            vec![Tilde("~/"), Literal(".config/zshe.toml".into())],
         )
     }
 
     #[test]
     fn test_tilde_named() {
         assert_parses(
-            "~superatomic/.config/xshe.toml",
-            vec![Tilde("~superatomic/"), Literal(".config/xshe.toml".into())],
+            "~superatomic/.config/zshe.toml",
+            vec![Tilde("~superatomic/"), Literal(".config/zshe.toml".into())],
         )
     }
 

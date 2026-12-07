@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! # Xshe
+//! # Zshe
 //! Set **Sh**ell **E**nvironment variables across multiple shells.
 //! View the README (`README.md`) for more information.
 //!
@@ -54,7 +54,7 @@ fn main() {
 
     // Explicit input modes take precedence over the configured default file.
     let file = cli_options.file.or_else(|| {
-        env::var_os("XSHE_CONFIG")
+        env::var_os("ZSHE_CONFIG")
             .filter(|path| !path.is_empty())
             .map(PathBuf::from)
     });
@@ -75,8 +75,7 @@ fn main() {
     if file_data.shell.is_some() {
         warn!(
             "Using [shell.SHELL] notation is deprecated\n\
-            See https://github.com/superatomic/xshe/issues/30\n\
-            To be removed in release v1.0.0"
+            Use VARIABLE.SHELL instead (for example, EDITOR.fish)."
         );
     }
 
@@ -116,10 +115,10 @@ fn exit_with_file_error(kind: ErrorKind, file_name: &str, file_option_set: bool)
             // Select an informative help message.
             let help_msg = match file_option_set {
                 false => {
-                    "Make sure that you have a xshe.toml file in the default location\n\
+                    "Make sure that you have a zshe.toml file in the default location\n\
                     or try setting --file to point to a custom location"
                 }
-                true => "Is --file or $XSHE_CONFIG set correctly?",
+                true => "Is --file or $ZSHE_CONFIG set correctly?",
             };
 
             error!("The file {:?} does not exist\n{}", file_name, help_msg);
@@ -157,7 +156,7 @@ fn exit_with_file_error(kind: ErrorKind, file_name: &str, file_option_set: bool)
 }
 
 fn get_file_path_default() -> PathBuf {
-    //! Gets the default file path for `xshe.toml` if the `-f`/`--file` option is not set.
+    //! Gets the default file path for `zshe.toml` if the `-f`/`--file` option is not set.
 
     // Get the directory where the file is located.
     // If `$XDG_CONFIG_HOME` is set, use that,
@@ -176,11 +175,11 @@ fn get_file_path_default() -> PathBuf {
         });
 
     info!(
-        "Using default xshe.toml location: {}",
+        "Using default zshe.toml location: {}",
         xdg_config_home.to_string_lossy(),
     );
 
-    xdg_config_home.join("xshe.toml")
+    xdg_config_home.join("zshe.toml")
 }
 
 fn read_stdin() -> String {

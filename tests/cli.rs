@@ -1,9 +1,9 @@
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
-fn xshe() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_xshe"));
-    command.env_remove("XSHE_CONFIG");
+fn zshe() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_zshe"));
+    command.env_remove("ZSHE_CONFIG");
     command
 }
 
@@ -18,7 +18,7 @@ fn stdout(output: Output) -> String {
 
 #[test]
 fn empty_lists_and_skipped_assignments() {
-    let run = |text| stdout(xshe().args(["fish", "--text", text]).output().unwrap());
+    let run = |text| stdout(zshe().args(["fish", "--text", text]).output().unwrap());
     assert_eq!(
         run("PATHS = []\nLIST = [[]]"),
         "set -gx --path PATHS\nset -gx --unpath LIST\n"
@@ -38,7 +38,7 @@ fn rejects_invalid_configuration_before_writing_script() {
         "'bad name' = true",
         "[shell.fish]\n'bad-name' = false",
     ] {
-        let output = xshe().args(["fish", "-t", config]).output().unwrap();
+        let output = zshe().args(["fish", "-t", config]).output().unwrap();
         assert_eq!(output.status.code(), Some(exitcode::CONFIG));
         assert!(output.stdout.is_empty());
     }
@@ -67,7 +67,7 @@ fn invalid_toml_types_identify_the_key_and_source_position() {
         ),
     ] {
         let config = format!("GOOD = true\n{assignment}");
-        let output = xshe().args(["fish", "-t", &config]).output().unwrap();
+        let output = zshe().args(["fish", "-t", &config]).output().unwrap();
         assert_eq!(output.status.code(), Some(exitcode::CONFIG), "{config}");
         assert!(output.stdout.is_empty(), "{config}");
         let stderr = String::from_utf8(output.stderr).unwrap();
@@ -76,7 +76,7 @@ fn invalid_toml_types_identify_the_key_and_source_position() {
     }
     let quoted = "DATE = '2024-01-01'\nPORT = '00123'";
     assert_eq!(
-        stdout(xshe().args(["fish", "-t", quoted]).output().unwrap()),
+        stdout(zshe().args(["fish", "-t", quoted]).output().unwrap()),
         "set -gx DATE '2024-01-01'\nset -gx PORT '00123'\n"
     );
 }
@@ -89,7 +89,7 @@ fn selected_values_with_nul_bytes_fail_before_writing_script() {
         ("fish", r#"BAD.fish = [["a"], ["$(echo \u0000)"]]"#),
     ] {
         let config = format!("GOOD = true\n{assignment}");
-        let output = xshe().args([shell, "-t", &config]).output().unwrap();
+        let output = zshe().args([shell, "-t", &config]).output().unwrap();
         assert_eq!(output.status.code(), Some(exitcode::DATAERR), "{config}");
         assert!(output.stdout.is_empty(), "{config}");
         assert!(
@@ -104,15 +104,15 @@ fn selected_values_with_nul_bytes_fail_before_writing_script() {
 fn validates_names_for_the_selected_shell() {
     let config = "'ÉTÉ'.fish = true\n'9items'.fish = false";
     assert_eq!(
-        stdout(xshe().args(["fish", "-t", config]).output().unwrap()),
+        stdout(zshe().args(["fish", "-t", config]).output().unwrap()),
         "set -gx ÉTÉ 1\nset -ge 9items\n"
     );
     assert_eq!(
-        stdout(xshe().args(["bash", "-t", config]).output().unwrap()),
+        stdout(zshe().args(["bash", "-t", config]).output().unwrap()),
         ""
     );
     assert_eq!(
-        xshe()
+        zshe()
             .args(["bash", "-t", "'9items' = true"])
             .output()
             .unwrap()
@@ -124,8 +124,8 @@ fn validates_names_for_the_selected_shell() {
 
 #[test]
 fn explicit_inputs_override_config_environment_variable() {
-    let mut cmd = xshe();
-    cmd.env("XSHE_CONFIG", "missing.toml")
+    let mut cmd = zshe();
+    cmd.env("ZSHE_CONFIG", "missing.toml")
         .args(["bash", "--text", "OK = true"]);
     assert_eq!(stdout(cmd.output().unwrap()), "export OK=1\n");
 
@@ -134,10 +134,10 @@ fn explicit_inputs_override_config_environment_variable() {
         (&["--file=-"][..], "missing.toml"),
         (&[][..], "-"),
     ] {
-        let mut child = xshe()
+        let mut child = zshe()
             .arg("fish")
             .args(args)
-            .env("XSHE_CONFIG", config)
+            .env("ZSHE_CONFIG", config)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -150,7 +150,7 @@ fn explicit_inputs_override_config_environment_variable() {
 
 #[test]
 fn malformed_expansion_names_the_variable_and_unicode_position() {
-    let output = xshe()
+    let output = zshe()
         .args([
             "fish",
             "--text",
@@ -170,7 +170,7 @@ fn malformed_expansion_names_the_variable_and_unicode_position() {
 #[test]
 fn bash_and_zsh_reject_invalid_braced_parameter_names() {
     for shell in ["bash", "zsh"] {
-        let output = xshe()
+        let output = zshe()
             .args([shell, "-t", "GOOD = true\nBAD = '${12things}'"])
             .output()
             .unwrap();
@@ -186,7 +186,7 @@ fn bash_and_zsh_reject_invalid_braced_parameter_names() {
 
 #[test]
 fn closed_output_pipe_exits_successfully() {
-    let mut child = xshe()
+    let mut child = zshe()
         .args(["fish", "--pipe"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -206,23 +206,23 @@ fn closed_output_pipe_exits_successfully() {
 fn default_file_uses_an_absolute_config_directory() {
     use std::{fs, path::Path};
     let home =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("xshe-home-{}", std::process::id()));
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("zshe-home-{}", std::process::id()));
     fs::create_dir(&home).unwrap();
     for (location, value) in [(".config", "home"), ("relative", "override")] {
         let dir = home.join(location);
         fs::create_dir(&dir).unwrap();
-        fs::write(dir.join("xshe.toml"), format!("SOURCE = '{value}'")).unwrap();
+        fs::write(dir.join("zshe.toml"), format!("SOURCE = '{value}'")).unwrap();
     }
-    fs::write(home.join("xshe.toml"), "SOURCE = 'cwd'").unwrap();
+    fs::write(home.join("zshe.toml"), "SOURCE = 'cwd'").unwrap();
     let relative = home.join("relative");
     let outputs = [Path::new(""), Path::new("relative"), relative.as_path()].map(|xdg| {
-        xshe()
+        zshe()
             .arg("bash")
             .current_dir(&home)
             .env("HOME", &home)
             .env("XDG_CONFIG_HOME", xdg)
             // An empty value counts as unset.
-            .env("XSHE_CONFIG", "")
+            .env("ZSHE_CONFIG", "")
             .output()
             .unwrap()
     });
@@ -240,7 +240,7 @@ fn default_file_uses_an_absolute_config_directory() {
 
 #[test]
 fn unknown_shell_keys_warn() {
-    let output = xshe()
+    let output = zshe()
         .args([
             "bash",
             "-t",
@@ -272,13 +272,13 @@ mod shells {
     "#;
 
     fn source(shell: &str, options: &[&str], setup: &str, config: &str, inspect: &str) -> String {
-        let script = stdout(xshe().args([shell, "--text", config]).output().unwrap());
+        let script = stdout(zshe().args([shell, "--text", config]).output().unwrap());
         let output = Command::new(shell)
             .args(options)
             .arg("-c")
             .arg(format!("{setup}\n{script}\n{inspect}"))
             .env_remove("BASH_ENV")
-            .env("HOME", "/tmp/xshe's home")
+            .env("HOME", "/tmp/zshe's home")
             .env("SEARCH", "/a:/b")
             .output()
             .unwrap();
@@ -341,7 +341,7 @@ mod shells {
             AFTER_EMPTY = '$()~'
         "#;
         let inspect = r#"sh -c 'printf "%s\n" "$CURRENT" "$SEARCH" "$AFTER_EMPTY"'"#;
-        let home = "/tmp/xshe's home";
+        let home = "/tmp/zshe's home";
         for (shell, options) in [
             ("bash", &["--noprofile", "--norc"][..]),
             ("zsh", &["-f"][..]),
@@ -360,17 +360,17 @@ mod shells {
         let setup = r#"
             set -eu
             set -- one two three four five six seven eight nine ten
-            unset -v XSHE_MISSING xshe_function
-            xshe_function() { printf 'kept'; }
-            XSHE_PRESENT='two words'
+            unset -v ZSHE_MISSING zshe_function
+            zshe_function() { printf 'kept'; }
+            ZSHE_PRESENT='two words'
         "#;
         let config = r#"
-            xshe_function = false
+            zshe_function = false
             TENTH = '${10}'
             BARE = '$10'
-            OPTIONAL = ['${XSHE_MISSING-}', '${XSHE_PRESENT:-}', '${XSHE_MISSING:-}']
+            OPTIONAL = ['${ZSHE_MISSING-}', '${ZSHE_PRESENT:-}', '${ZSHE_MISSING:-}']
         "#;
-        let inspect = r#"printf '%s\n' "$TENTH" "$BARE" "$OPTIONAL"; xshe_function"#;
+        let inspect = r#"printf '%s\n' "$TENTH" "$BARE" "$OPTIONAL"; zshe_function"#;
         for (shell, options, bare) in [
             ("bash", &["--noprofile", "--norc"][..], "one0"),
             ("zsh", &["-f"][..], "ten"),
@@ -385,8 +385,8 @@ mod shells {
             source(
                 "fish",
                 &["--no-config"],
-                "set -e XSHE_MISSING",
-                "OPTIONAL = 'x${XSHE_MISSING-}y'",
+                "set -e ZSHE_MISSING",
+                "OPTIONAL = 'x${ZSHE_MISSING-}y'",
                 "echo $OPTIONAL"
             ),
             "xy\n"
@@ -414,7 +414,7 @@ mod shells {
         ] {
             assert_eq!(
                 stdout(
-                    xshe()
+                    zshe()
                         .args([shell, "-t", "DIRS = ['~root', '~root/a b']"])
                         .output()
                         .unwrap()
@@ -447,10 +447,10 @@ mod shells {
                     shell,
                     options,
                     "",
-                    "MISSING = ['~xshe-no-such-user/x', '~xshe-no-such-user']\nAFTER = 'set'",
+                    "MISSING = ['~zshe-no-such-user/x', '~zshe-no-such-user']\nAFTER = 'set'",
                     r#"printf '%s\n' "$MISSING" "$AFTER""#
                 ),
-                "~xshe-no-such-user/x:~xshe-no-such-user\nset\n",
+                "~zshe-no-such-user/x:~zshe-no-such-user\nset\n",
                 "{shell}"
             );
         }

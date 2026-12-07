@@ -1,4 +1,4 @@
-# Contributing to Xshe
+# Contributing to Zshe
 
 Thank you for deciding to contribute!
 
@@ -23,8 +23,8 @@ The Unix integration tests require Bash, Zsh, and fish 3.4 or later on `PATH`.
   * Check code with [Clippy](https://github.com/rust-lang/rust-clippy) (run `cargo clippy`).
   * Write clear commit messages.
 
-[open an issue]: https://github.com/superatomic/xshe/issues/new/choose
-[Code of Conduct]: https://github.com/superatomic/xshe/blob/main/.github/CODE_OF_CONDUCT.md
+[open an issue]: https://github.com/razvanazamfirei/zshe/issues/new/choose
+[Code of Conduct]: https://github.com/razvanazamfirei/zshe/blob/main/.github/CODE_OF_CONDUCT.md
 
 ## Legal
 

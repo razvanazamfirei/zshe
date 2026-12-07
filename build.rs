@@ -28,7 +28,7 @@ fn main() -> io::Result<()> {
 
     // Avoid loading unused system frameworks on every macOS shell startup.
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        println!("cargo::rustc-link-arg-bin=xshe=-Wl,-dead_strip_dylibs");
+        println!("cargo::rustc-link-arg-bin=zshe=-Wl,-dead_strip_dylibs");
     }
 
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").ok_or(io::ErrorKind::NotFound)?);
@@ -46,7 +46,7 @@ fn generate_completion(out_dir: &Path) -> io::Result<()> {
 
     for shell in shells {
         let mut cmd = Cli::command();
-        generate_to(*shell, &mut cmd, "xshe", out_dir)?;
+        generate_to(*shell, &mut cmd, "zshe", out_dir)?;
     }
     Ok(())
 }
@@ -59,6 +59,6 @@ fn generate_man(out_dir: &Path) -> io::Result<()> {
     let mut buffer: Vec<u8> = Default::default();
     man.render(&mut buffer)?;
 
-    fs::write(out_dir.join("xshe.1"), buffer)?;
+    fs::write(out_dir.join("zshe.1"), buffer)?;
     Ok(())
 }

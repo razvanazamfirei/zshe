@@ -1,16 +1,17 @@
 [package]
-name = "xshe"
+name = "zshe"
 version = "0.6.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Set environment variables across multiple shells with a single configuration file."
+description = "Set environment variables for Bash, Zsh, and fish from a single TOML file."
 readme = "README.md"
-homepage = "https://xshe.superatomic.dev"
-repository = "https://github.com/superatomic/xshe"
-keywords = ["cli", "shell", "environment-variable", "configuration", "command"]
+repository = "https://github.com/razvanazamfirei/zshe"
+documentation = "https://github.com/razvanazamfirei/zshe/tree/main/docs"
+publish = ["crates-io"]
+keywords = ["shell", "environment", "bash", "zsh", "fish"]
 categories = ["command-line-utilities", "config", "parsing"]
 license = "MIT OR Apache-2.0"
-exclude = [".github/"]
+include = ["/src/", "/tests/", "/build.rs", "/README.md", "/LICENSE-*", "/docs/*.md"]
 
 [badges]
 maintenance = { status = "actively-developed" }

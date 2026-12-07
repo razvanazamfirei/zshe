@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Defines the CLI interface for Xshe.
+//! Defines the CLI interface for Zshe.
 
 use clap::{ArgGroup, Parser, ValueEnum, ValueHint};
 use clap_verbosity_flag::{Verbosity, WarnLevel};
@@ -23,19 +23,18 @@ use std::path::PathBuf;
 #[command(arg_required_else_help = true, group = ArgGroup::new("mode").multiple(false))]
 /// Cross-Shell Environment Variable Manager
 ///
-/// Xshe sets shell environment variables across multiple shells with a single configuration file.
+/// Zshe sets shell environment variables across multiple shells with a single configuration file.
 ///
-/// Full documentation can be found at https://xshe.superatomic.dev
-/// or in the `docs/` source directory.
+/// Documentation: https://github.com/razvanazamfirei/zshe/tree/main/docs
 ///
-/// Source Repository: https://github.com/superatomic/xshe
+/// Source: https://github.com/razvanazamfirei/zshe
 pub struct Cli {
     /// The shell to generate a script for
     ///
     /// Outputs a runnable shell script for the specified shell.
     ///
     /// You can directly source these files in your shell.
-    /// See <https://xshe.superatomic.dev/#/cli> for a detailed explanation.
+    /// See <https://github.com/razvanazamfirei/zshe/blob/main/docs/cli.md> for a detailed explanation.
     #[arg(value_enum, index = 1)]
     pub shell: Shell,
 
@@ -43,7 +42,7 @@ pub struct Cli {
     #[arg(group = "mode")]
     /// Specifies a custom location to read from
     ///
-    /// Defaults to $XSHE_CONFIG or to xshe.toml in $XDG_CONFIG_HOME (usually ~/.config).
+    /// Defaults to $ZSHE_CONFIG or to zshe.toml in $XDG_CONFIG_HOME (usually ~/.config).
     ///
     /// Use --pipe or --file=- to pipe from stdin.
     ///
@@ -63,7 +62,7 @@ pub struct Cli {
     ///
     /// This is normally used to pass a configuration in from a pipe, like so:
     ///
-    ///     cat xshe.toml | xshe bash --pipe
+    ///     cat zshe.toml | zshe bash --pipe
     ///
     /// The passed string must be in TOML format (https://toml.io/en/).
     pub pipe: bool,

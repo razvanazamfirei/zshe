@@ -1,4 +1,4 @@
-### Sourcing the `xshe.toml` file
+### Sourcing the `zshe.toml` file
 
 Put the line corresponding to your shell in whatever file runs when loading environment variables.
 For **bash**, this is `~/.bash_profile`, for **zsh**, this is `~/.zshenv`,
@@ -7,13 +7,13 @@ and for **fish**, this is `~/.config/fish/config.fish`.
 #### Bash
 ```bash
 # Goes in ~/.bash_profile, ~/.profile, etc.
-eval "$(xshe bash)"
+eval "$(zshe bash)"
 ```
 
 #### Zsh
 ```zsh
 # Goes in ~/.zshenv (recommended), ~/.zprofile, etc.
-eval "$(xshe zsh)"
+eval "$(zshe zsh)"
 ```
 
 #### Fish
@@ -22,30 +22,30 @@ Use fish 3.4 or later for quoted command substitutions.
 
 ```fish
 # Goes in ~/.config/fish/config.fish
-xshe fish | source
+zshe fish | source
 ```
 
-### Use without `xshe` on `PATH`
-If `xshe` isn't on your `PATH` (this is the cause of the error `command not found: xshe`),
+### Use without `zshe` on `PATH`
+If `zshe` isn't on your `PATH` (this is the cause of the error `command not found: zshe`),
 you will have to manually type out the location:
 ```shell
-eval "$(/path/to/xshe bash)"
+eval "$(/path/to/zshe bash)"
 ```
 
 ### Options
 
 #### Using `--file` (or `-f`)
 
-Set `XSHE_CONFIG` to change the default configuration file. An explicit
+Set `ZSHE_CONFIG` to change the default configuration file. An explicit
 `--file`, `--text`, or `--pipe` takes precedence.
 
-Without an override, xshe reads `$XDG_CONFIG_HOME/xshe.toml` when
-`XDG_CONFIG_HOME` is an absolute path. Otherwise it reads `~/.config/xshe.toml`.
+Without an override, zshe reads `$XDG_CONFIG_HOME/zshe.toml` when
+`XDG_CONFIG_HOME` is an absolute path. Otherwise it reads `~/.config/zshe.toml`.
 
-To specify a custom file that is not located at `~/.config/xshe.toml`, pass the `--file` option, like so:
+To specify a custom file that is not located at `~/.config/zshe.toml`, pass the `--file` option, like so:
 
 ```bash
-eval "$(xshe bash --file ~/some/other/location.toml)"
+eval "$(zshe bash --file ~/some/other/location.toml)"
 ```
 
 #### Using `--text` (or `-t`)
@@ -54,7 +54,7 @@ To directly specify TOML to parse as a config file, use `--text`.
 
 For example, this line directly parses the provided line and converts it to bash:
 ```bash
-xshe bash --text "BIN_HOME = '~/.local/bin'"
+zshe bash --text "BIN_HOME = '~/.local/bin'"
 ```
 
 #### Using `--pipe` (or `-p`)
@@ -62,18 +62,18 @@ xshe bash --text "BIN_HOME = '~/.local/bin'"
 To pass a TOML configuration from the standard input, use `--pipe`.
 
 As an example, this command concatenates two files named
-`global_xshe.toml` and `user_xshe.toml` by using `cat`,
-and then pipes the output into `xshe` to be parsed:
+`global_zshe.toml` and `user_zshe.toml` by using `cat`,
+and then pipes the output into `zshe` to be parsed:
 
 ```shell
-cat global_xshe.toml user_xshe.toml | xshe bash --pipe
+cat global_zshe.toml user_zshe.toml | zshe bash --pipe
 ```
 
 #### Other CLI options
 
 ##### Output verbosity
 
-You can control how much info is displayed when `xshe` is run.
+You can control how much info is displayed when `zshe` is run.
 The default behavior is to only display errors and warnings.
 
 While this behavior is recommended, you can customize it by using the following flags:
@@ -86,6 +86,6 @@ While this behavior is recommended, you can customize it by using the following 
 
 ##### Help and version information
 
-Run `xshe --help` to display command usage.
+Run `zshe --help` to display command usage.
 
-Run `xshe --version` to display version information.
+Run `zshe --version` to display version information.

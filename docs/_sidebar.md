@@ -1,7 +1,7 @@
 * [Home](/#main)
-* [Install `xshe`](install.md)
-* [The `xshe.toml` file](config_file.md)
-* [Using `xshe`](cli.md)
+* [Install `zshe`](install.md)
+* [The `zshe.toml` file](config_file.md)
+* [Using `zshe`](cli.md)
 * [GitHub][repo]
 
-[repo]: https://github.com/superatomic/xshe/
+[repo]: https://github.com/razvanazamfirei/zshe/

@@ -1,8 +1,6 @@
-### Creating a `xshe.toml` file
+### Creating a `zshe.toml` file
 
-Create a file called `xshe.toml` in `~/.config`. This is a [TOML file][TOML] that represents environment variables.
-
-[![Click for an example `xshe.toml` configuration][icon-example]][example]
+Create a file called `zshe.toml` in `~/.config`. This is a [TOML file][TOML] that represents environment variables.
 
 One variable is set per line.
 Quote dates and numbers to export them as text, for example `RELEASE_DATE = '2026-12-05'` or `PORT = '8080'`.
@@ -81,7 +79,7 @@ EDITOR = '$(which nano)'
 Balanced parentheses inside a command, such as a nested `$(command)`, need no escaping.
 To use an unbalanced parenthesis, escape it with a backslash (i.e. `\)`).
 
-?> If you use double quotes to surround values in your `xshe.toml` file,
+?> If you use double quotes to surround values in your `zshe.toml` file,
    you must double escape backslashes. A literal backslash is `DOUBLE = "\\\\"`.
    If you use single quotes, which is recommended unless you need to use double quotes,
    it is `SINGLE = '\\'`.
@@ -100,7 +98,7 @@ A colon inside an entry also separates paths in fish. Use `[]` for an empty path
 
 #### Fish lists
 
-Use a nested TOML array for a fish list. Xshe reads the inner arrays in order.
+Use a nested TOML array for a fish list. Zshe reads the inner arrays in order.
 
 ```toml
 OPTIONS = [['two words', 'host:port'], ['']]
@@ -115,7 +113,7 @@ Bash and Zsh export the same example as `two words:host:port:`.
 #### Setting and unsetting variables
 
 Sometimes all that matters is that a variable is set, and the exact value of the variable does not matter.
-**Xshe** has a shorthand for this.
+**Zshe** has a shorthand for this.
 Just set a variable to `true`. *(This is equivalent to setting it to `"1"`)*
 
 ```toml
@@ -125,7 +123,7 @@ HOMEBREW_NO_ANALYTICS = true  # Disable sending analytics when using Homebrew
 In addition, you can set variables in the toml to `false` to unset them!
 This isn't syntactic sugar like setting variables' values to `true`; it's its own construct.
 
-As an example, the line `HOMEBREW_NO_ANALYTICS = false` in the `xshe.toml` file will
+As an example, the line `HOMEBREW_NO_ANALYTICS = false` in the `zshe.toml` file will
 expand to `unset -v HOMEBREW_NO_ANALYTICS` on **bash** and **zsh**, and to `set -ge HOMEBREW_NO_ANALYTICS` on **fish**.
 
 #### Shell-specific environment variables
@@ -154,11 +152,9 @@ EDITOR._ = '$(which micro)'
 
 ### Next steps
 
-Once you've made an `xshe.toml` file, you're ready to add `xshe` to your shells.
+Once you've made an `zshe.toml` file, you're ready to add `zshe` to your shells.
 [Continue to the next section](cli.md) to learn how.
 
-[icon-example]: https://img.shields.io/badge/Example-xshe.toml-blue?labelColor=blue&color=lightblue&logo=file&logoColor=white&style=for-the-badge
-[example]: https://gist.github.com/superatomic/52a46e53a4afce75ede4db7ba6354e0a
 
 [TOML]: https://toml.io/en/
 [micro]: https://micro-editor.github.io/

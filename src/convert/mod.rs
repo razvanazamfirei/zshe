@@ -537,7 +537,7 @@ mod test_conversion {
                 NOTHING_CHANGES = ['$home', 'alone']
                 TTY = '$(tty)'
                 THE_ECHO = '$(echo "\)")'
-                XSHE_IS_THE_BEST = true # look, idk.
+                ZSHE_IS_THE_BEST = true # look, idk.
                 # Return to poluting the home directory in bash
                 XDG_CONFIG_HOME.bash = false
             "#},
@@ -558,7 +558,7 @@ mod test_conversion {
                 ])),
                 "TTY".into() => General(EnvVariableValue::String("$(tty)".into())),
                 "THE_ECHO".into() => General(EnvVariableValue::String(r#"$(echo "\)")"#.into())),
-                "XSHE_IS_THE_BEST".into() => General(EnvVariableValue::Set(true)),
+                "ZSHE_IS_THE_BEST".into() => General(EnvVariableValue::Set(true)),
                 "XDG_CONFIG_HOME".into() => Specific(indexmap! {
                     "bash".into() => EnvVariableValue::Set(false),
                 }),
@@ -572,7 +572,7 @@ mod test_conversion {
                     export NOTHING_CHANGES="$home":'alone'
                     export TTY="$(eval 'tty')"
                     export THE_ECHO="$(eval 'echo ")"')"
-                    export XSHE_IS_THE_BEST=1
+                    export ZSHE_IS_THE_BEST=1
                     unset -v XDG_CONFIG_HOME
                 "#),
                 Zsh => indoc! (r#"
@@ -582,7 +582,7 @@ mod test_conversion {
                     export NOTHING_CHANGES="$home":'alone'
                     export TTY="$(eval 'tty')"
                     export THE_ECHO="$(eval 'echo ")"')"
-                    export XSHE_IS_THE_BEST=1
+                    export ZSHE_IS_THE_BEST=1
                 "#),
                 Fish => indoc! (r#"
                     set -gx FOO 'bar'
@@ -591,7 +591,7 @@ mod test_conversion {
                     set -gx --path NOTHING_CHANGES "$home" 'alone'
                     set -gx TTY "$(eval 'tty')"
                     set -gx THE_ECHO "$(eval 'echo ")"')"
-                    set -gx XSHE_IS_THE_BEST 1
+                    set -gx ZSHE_IS_THE_BEST 1
                 "#),
             },
         )

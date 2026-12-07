@@ -5,21 +5,21 @@ body:
 - type: markdown
   attributes:
     value: |
-      **If Xshe didn't crash and generate a crash report, file a bug report instead.**
+      **If Zshe didn't crash and generate a crash report, file a bug report instead.**
 - type: checkboxes
   attributes:
     label: "Please verify the following:"
     options:
     - label: "I have searched for existing issues that resolve this bug"
       required: true
-    - label: "I have read and understand the [Contributing Guidelines](https://github.com/superatomic/xshe/blob/main/CONTRIBUTING.md)"
+    - label: "I have read and understand the [Contributing Guidelines](https://github.com/razvanazamfirei/zshe/blob/main/CONTRIBUTING.md)"
       required: true
-    - label: "I agree to follow this project's [Code of Conduct](https://github.com/superatomic/xshe/blob/main/.github/CODE_OF_CONDUCT.md)"
+    - label: "I agree to follow this project's [Code of Conduct](https://github.com/razvanazamfirei/zshe/blob/main/.github/CODE_OF_CONDUCT.md)"
       required: true
 - type: input
   attributes:
-    label: "Xshe Version"
-    description: "The version of Xshe with this bug present. Run `xshe -V` to display the version."
+    label: "Zshe Version"
+    description: "The version of Zshe with this bug present. Run `zshe -V` to display the version."
     placeholder: "eg. 0.3.2"
 - type: textarea
   attributes:

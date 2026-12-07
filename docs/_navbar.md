@@ -1,4 +1,2 @@
 * [About](/)
-* [Install <code>xshe</code>](install.md)
-
-[repo]: https://github.com/superatomic/xshe/
+* [Install <code>zshe</code>](install.md)
