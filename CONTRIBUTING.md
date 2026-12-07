@@ -2,7 +2,7 @@
 
 For bug reports, include the Zshe version, the shell and its version, a small TOML example, and the output you expected. For substantial changes, discuss the proposal in an [issue] before opening a pull request. Follow the [code of conduct].
 
-For a suspected security vulnerability, [send a private report] to the maintainer.
+For a suspected vulnerability, follow the [security policy](SECURITY.md) and [send a private report] to the maintainers.
 
 ## Build and test
 

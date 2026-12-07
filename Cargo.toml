@@ -3,7 +3,7 @@ name = "zshe"
 version = "0.6.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Set environment variables for Bash, Zsh, and fish from a single TOML file."
+description = "Share environment variables and PATH across Bash, Zsh, and fish with one TOML file, shell-specific overrides, and native fish lists."
 readme = "README.md"
 repository = "https://github.com/razvanazamfirei/zshe"
 documentation = "https://github.com/razvanazamfirei/zshe/tree/main/docs"
@@ -11,7 +11,7 @@ publish = ["crates-io"]
 keywords = ["shell", "environment", "bash", "zsh", "fish"]
 categories = ["command-line-utilities", "config", "parsing"]
 license = "MIT OR Apache-2.0"
-include = ["/src/", "/tests/", "/build.rs", "/README.md", "/LICENSE-*", "/docs/*.md"]
+include = ["/src/", "/tests/", "/build.rs", "/README.md", "/SECURITY.md", "/LICENSE-*", "/docs/*.md"]
 
 [dependencies]
 clap = { version = "4.6", features = ["derive", "wrap_help"] }
