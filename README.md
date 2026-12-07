@@ -52,6 +52,12 @@ The [configuration reference] covers expansions and overrides. The [CLI guide] c
 | **direnv** | Your variables belong to a project directory. Its shell hook loads an approved `.envrc` when you enter the directory and unloads the changes when you leave. [direnv documentation] |
 | **mise** | You want project environment variables, pinned tool versions, and runnable tasks together in `mise.toml`. [mise documentation] |
 
+### Performance
+
+With warm file caches on an Apple M3 Pro, Zshe took **9–10% less time** than Xshe 0.5.1 to generate a 12-variable script across Bash, Zsh, and fish. The saving grew to **14% for 100 variables** and **35% for 1,000**.
+
+For a fresh shell loading 12 variables, the median saving over Xshe was **0.15–0.23 ms**. On that same task, mise took 2.2–3.0× as long as Zshe and direnv took 5.7–8.7× as long. Sourcing a native shell file was fastest in all three shells. [Per-shell timings and reproduction steps]
+
 ## License and contributions
 
 Zshe is available under the [MIT license] or [Apache License 2.0], at your option. Contributions are dual licensed under those terms unless you explicitly state otherwise. For bugs and feature requests, see the [contributing guide] or [open an issue]. To report a suspected vulnerability privately, see the [security policy].
@@ -63,6 +69,7 @@ Zshe is available under the [MIT license] or [Apache License 2.0], at your optio
 [Switching from Xshe]: https://github.com/razvanazamfirei/zshe/blob/main/docs/install.md#switching-from-xshe
 [direnv documentation]: https://direnv.net/
 [mise documentation]: https://mise.jdx.dev/
+[Per-shell timings and reproduction steps]: https://github.com/razvanazamfirei/zshe/blob/main/docs/performance.md
 [configuration reference]: https://github.com/razvanazamfirei/zshe/blob/main/docs/config_file.md
 [CLI guide]: https://github.com/razvanazamfirei/zshe/blob/main/docs/cli.md
 [MIT license]: https://github.com/razvanazamfirei/zshe/blob/main/LICENSE-MIT
