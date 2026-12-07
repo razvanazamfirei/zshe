@@ -2,6 +2,8 @@
 
 For bug reports, include the Zshe version, the shell and its version, a small TOML example, and the output you expected. For substantial changes, discuss the proposal in an [issue] before opening a pull request. Follow the [code of conduct].
 
+For a suspected security vulnerability, [send a private report] to the maintainer.
+
 ## Build and test
 
 From the repository root, rustup selects the version and components in `rust-toolchain.toml`. The Unix integration tests execute Bash, Zsh, and fish 3.4 or later. Install all three on your `PATH`.
@@ -28,14 +30,14 @@ cargo publish --dry-run --locked
 
 ## Publish a release
 
-Update the package version in `Cargo.toml`, run `cargo check` to refresh `Cargo.lock`, and merge both files into `main` through a pull request. From that commit, tag the version exactly as it appears in the manifest. These commands illustrate version `0.6.1`.
+Update the package version in `Cargo.toml`, run `cargo check` to refresh `Cargo.lock`, and merge both files into `main` through a pull request. After Rust CI and dependency review pass, a repository administrator can tag the merged commit. The tag must match the manifest version. These commands illustrate version `0.6.1`.
 
 ```sh
 git tag -a v0.6.1 -m 'Zshe 0.6.1'
 git push origin v0.6.1
 ```
 
-The [Release workflow] tests the tagged commit and builds archives for Linux x86-64, Windows x86-64, and macOS on Intel and Apple Silicon. It authenticates to crates.io through GitHub’s `crates-io` environment using a short-lived token, then publishes a GitHub release with the binaries and their SHA-256 checksums. Prerelease tags produce GitHub prereleases.
+The [Release workflow] tests the tagged commit and builds archives for Linux x86-64, Windows x86-64, and macOS on Intel and Apple Silicon. Crates.io requires trusted publishing for Zshe. The workflow authenticates through GitHub’s `crates-io` environment using a short-lived token, then publishes an immutable GitHub release with the binaries and their SHA-256 checksums. Prerelease tags produce GitHub prereleases.
 
 To rehearse from `main`, run `gh workflow run release.yml --ref main`. A manual run builds the binaries, authenticates to crates.io, and runs Cargo’s publish dry run. To recover from an interrupted tagged release, rerun its failed jobs. The workflow verifies the checksum of an existing crate version and can finish uploading assets to a draft GitHub release.
 
@@ -46,4 +48,5 @@ To rehearse from `main`, run `gh workflow run release.yml --ref main`. A manual 
 Contributions use the [MIT license](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE), at the recipient’s option, unless you explicitly state otherwise.
 
 [issue]: https://github.com/razvanazamfirei/zshe/issues
+[send a private report]: https://github.com/razvanazamfirei/zshe/security/advisories/new
 [code of conduct]: .github/CODE_OF_CONDUCT.md
