@@ -4,10 +4,10 @@ Set environment variables for Bash, Zsh, and fish from one TOML file. Zshe reads
 
 ## Install
 
-Install from GitHub with Cargo and Rust 1.89 or later.
+Install from crates.io with Cargo and Rust 1.89 or later.
 
 ```sh
-cargo install --locked --git https://github.com/razvanazamfirei/zshe --branch main zshe
+cargo install --locked zshe
 ```
 
 ## Configure your shells

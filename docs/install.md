@@ -1,15 +1,23 @@
 # Install Zshe
 
-## From GitHub
+## From crates.io
 
-Install the current `main` branch with Cargo and Rust 1.89 or later.
+Install the latest release with Cargo and Rust 1.89 or later.
 
 ```sh
-cargo install --locked --git https://github.com/razvanazamfirei/zshe --branch main zshe
+cargo install --locked zshe
 zshe --version
 ```
 
 Cargo installs the executable in `~/.cargo/bin` by default. If `zshe --version` reports that the command is missing, add Cargo’s bin directory to the shell’s `PATH`.
+
+## From GitHub
+
+To install the current `main` branch, run the following command.
+
+```sh
+cargo install --locked --git https://github.com/razvanazamfirei/zshe --branch main zshe
+```
 
 ## From a local checkout
 
@@ -18,10 +26,6 @@ Run the following in the repository root. Rustup uses the toolchain in `rust-too
 ```sh
 cargo install --locked --path .
 ```
-
-## From crates.io
-
-To install a published release, run `cargo install --locked zshe`. If Cargo cannot find the crate in the registry, [install from GitHub](#from-github).
 
 ## Switching from Xshe
 
