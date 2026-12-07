@@ -21,7 +21,7 @@ cargo install --locked --path .
 
 ## From crates.io
 
-The first crates.io release is pending. Once published, install it with `cargo install --locked zshe`.
+To install a published release, run `cargo install --locked zshe`. If Cargo cannot find the crate in the registry, [install from GitHub](#from-github).
 
 ## Switching from Xshe
 
