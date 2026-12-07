@@ -17,54 +17,33 @@ use clap::{ArgGroup, Parser, ValueEnum, ValueHint};
 use clap_verbosity_flag::{Verbosity, WarnLevel};
 use std::path::PathBuf;
 
-// CLI Parser.
 #[derive(Parser, Debug)]
-#[command(about, long_about, author, version)]
+#[command(version, about = env!("CARGO_PKG_DESCRIPTION"))]
+#[command(after_long_help = concat!(
+    "Documentation: ", env!("CARGO_PKG_REPOSITORY"), "/tree/main/docs",
+    "\nSource: ", env!("CARGO_PKG_REPOSITORY"),
+))]
 #[command(arg_required_else_help = true, group = ArgGroup::new("mode").multiple(false))]
-/// Cross-Shell Environment Variable Manager
-///
-/// Zshe sets shell environment variables across multiple shells with a single configuration file.
-///
-/// Documentation: https://github.com/razvanazamfirei/zshe/tree/main/docs
-///
-/// Source: https://github.com/razvanazamfirei/zshe
 pub struct Cli {
-    /// The shell to generate a script for
-    ///
-    /// Outputs a runnable shell script for the specified shell.
-    ///
-    /// You can directly source these files in your shell.
-    /// See <https://github.com/razvanazamfirei/zshe/blob/main/docs/cli.md> for a detailed explanation.
+    /// Shell to generate assignments for
     #[arg(value_enum, index = 1)]
     pub shell: Shell,
 
-    #[arg(short, long, value_name = "FILE", value_hint = ValueHint::FilePath)]
-    #[arg(group = "mode")]
-    /// Specifies a custom location to read from
+    /// Read TOML from FILE (use - for standard input)
     ///
     /// Defaults to $ZSHE_CONFIG or to zshe.toml in $XDG_CONFIG_HOME (usually ~/.config).
-    ///
-    /// Use --pipe or --file=- to pipe from stdin.
-    ///
-    /// The file must be in TOML format (https://toml.io/en/).
+    #[arg(short, long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+    #[arg(group = "mode")]
     pub file: Option<PathBuf>,
 
+    /// Read TOML from the supplied string
     #[arg(short, long, value_name = "TOML", value_hint = ValueHint::Other)]
     #[arg(visible_alias = "toml", group = "mode")]
-    /// Directly specify TOML to parse
-    ///
-    /// The passed string must be in TOML format (https://toml.io/en/).
     pub text: Option<String>,
 
-    #[arg(short, long, verbatim_doc_comment)]
+    /// Read TOML from standard input
+    #[arg(short, long)]
     #[arg(alias = "stdin", group = "mode")]
-    /// Get TOML-formatted data from the standard input
-    ///
-    /// This is normally used to pass a configuration in from a pipe, like so:
-    ///
-    ///     cat zshe.toml | zshe bash --pipe
-    ///
-    /// The passed string must be in TOML format (https://toml.io/en/).
     pub pipe: bool,
 
     #[command(flatten)]

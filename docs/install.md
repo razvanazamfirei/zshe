@@ -1,33 +1,30 @@
 # Install Zshe
 
-## With Cargo
-
-Use Rust 1.89 or later to install a release from crates.io.
-
-```sh
-cargo install --locked zshe
-```
-
-Cargo normally places the executable in `~/.cargo/bin`. Add that directory to your `PATH` if needed, then run `zshe --version`.
-
 ## From GitHub
 
-Install the current development version from the `main` branch.
+Install the current `main` branch with Cargo and Rust 1.89 or later.
 
 ```sh
 cargo install --locked --git https://github.com/razvanazamfirei/zshe --branch main zshe
+zshe --version
 ```
 
-## Switching from Xshe
-
-Rename your existing `xshe.toml` to `zshe.toml` in the same configuration directory. If you set `XSHE_CONFIG` to use a custom path, set `ZSHE_CONFIG` to that path instead. Update your shell startup files to call `zshe`. The TOML syntax stays the same.
+Cargo installs the executable in `~/.cargo/bin` by default. If `zshe --version` reports that the command is missing, add Cargo’s bin directory to the shell’s `PATH`.
 
 ## From a local checkout
 
-From the repository root, install the code you have checked out. Rustup uses the version in `rust-toolchain.toml`.
+Run the following in the repository root. Rustup uses the toolchain in `rust-toolchain.toml`.
 
 ```sh
 cargo install --locked --path .
 ```
 
-Next, [create your configuration](config_file.md) and [load it in your shells](cli.md).
+## From crates.io
+
+The first crates.io release is pending. Once published, install it with `cargo install --locked zshe`.
+
+## Switching from Xshe
+
+Rename `xshe.toml` to `zshe.toml` in your configuration directory. If you use `XSHE_CONFIG`, set `ZSHE_CONFIG` to the same path. Update your shell’s startup command to use `zshe`.
+
+Next, [define your variables](config_file.md) and [load them in your shell](cli.md).

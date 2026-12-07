@@ -16,7 +16,6 @@ body:
   attributes:
     label: "Zshe Version"
     description: "The version of Zshe with this bug present. Run `zshe -V` to display the version."
-    placeholder: "eg. 0.3.2"
 - type: textarea
   attributes:
     label: Current Behavior

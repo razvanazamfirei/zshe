@@ -1,160 +1,57 @@
-### Creating a `zshe.toml` file
+# Configuration reference
 
-Create a file called `zshe.toml` in `~/.config`. This is a [TOML file][TOML] that represents environment variables.
+Each top-level key in `zshe.toml` names an environment variable. Zshe emits assignments in the order variables first appear, so define a variable before referring to it. For names that work in all three shells, start with an ASCII letter or underscore and use only ASCII letters, digits, and underscores.
 
-One variable is set per line.
-Quote dates and numbers to export them as text, for example `RELEASE_DATE = '2026-12-05'` or `PORT = '8080'`.
-For names that work in all three shells, use ASCII letters, digits, and underscores and start with a letter or underscore.
-The file is read in order from top to bottom,
-so you can use variables that appear earlier in the file to define ones that appear later on.
+## Values
 
-A typical line looks like this:
+| TOML value | Effect |
+| --- | --- |
+| `'some text'` | Export a string. Use `''` for an empty string. |
+| `true` | Export the value `1`. |
+| `false` | Unset the variable. |
+| `['/opt/bin', '$PATH']` | Export a colon-separated search path. In fish, each path is also a list element. |
+| `[['two words', 'host:port'], ['']]` | Build an ordinary fish list with three elements. Bash and Zsh export the entries joined with colons. |
 
-```toml
-CARGO_HOME = '$XDG_DATA_HOME/cargo'
-```
+Quote numbers and dates to export them as text, such as `PORT = '8080'` or `RELEASE_DATE = '2026-12-05'`. Every array entry must be a string, or every entry must be an array of strings.
 
-This will then be converted into the correct format for whatever shell is being used.
-For example, in **bash**, this line becomes:
-
-```bash
-export CARGO_HOME="$XDG_DATA_HOME"'/cargo'
-```
-While in **fish**, this line is:
-```fish
-set -gx CARGO_HOME "$XDG_DATA_HOME"'/cargo'
-```
-
-#### Special value expansions
-
-Special syntax within variable values causes special value expansions to occur.
-
-If you want to use the literal value instead of the expansion,
-put a backslash character (`\`) preceding the beginning of the expansion.
-
-To use a literal backslash, put two backslashes: `\\`.
-
-!> For all of these cases, use single quotes to surround the values in the TOML format.
-   If you ever use double quotes, you will have to double the number of backslashes:
-   a normal backslash becomes `\\`, and an escaped backslash becomes `\\\\`.
-
-##### Expanding tildes
-
-Use syntax like `~` or `~username` to inline home directory tilde expansions in values:
-
-```shell
-XDG_DATA_HOME = '~/.local/share'
-```
-
-The tilde character (`~`) will only have this behavior if it appears at the start of a value.
-To use a literal tilde character at the beginning of a value, write `\~`.
-
-Bash and Zsh resolve `~user` and `~user/path` when the generated script is sourced.
-In Zsh, you can also use a named directory defined earlier with `hash -d`.
-For an unknown name, Bash and Zsh keep the tilde literal.
-
-##### Expanding environment variables
-
-Use syntax like `$VAR` or `${VAR}` to inline shell environment variables in values:
-
-```shell
-CARGO_HOME = '$XDG_DATA_HOME/cargo'
-```
-
-To use a literal dollar-sign character, escape it with a backslash: `\$`.
-
-Use `${NAME-}` or `${NAME:-}` for an optional variable with an empty fallback.
-For example, `LABEL = 'build${BUILD_SUFFIX-}'` exports `build` when `BUILD_SUFFIX` is unset,
-including when Bash or Zsh runs with `set -u`. A plain `$NAME` still follows the shell's unset-variable setting.
-Bash and Zsh also preserve positional references such as `${10}`.
-
-##### Expanding shell commands
-
-Use syntax like `$(command)` to inline shell commands in values:
-
-```shell
-EDITOR = '$(which nano)'
-```
-
-Balanced parentheses inside a command, such as a nested `$(command)`, need no escaping.
-To use an unbalanced parenthesis, escape it with a backslash (i.e. `\)`).
-
-?> If you use double quotes to surround values in your `zshe.toml` file,
-   you must double escape backslashes. A literal backslash is `DOUBLE = "\\\\"`.
-   If you use single quotes, which is recommended unless you need to use double quotes,
-   it is `SINGLE = '\\'`.
-
-
-#### Dealing with `PATH` variables
-
-Use a flat TOML array for a search path.
+## Search paths and fish lists
 
 ```toml
-PATH = ['$PATH', '$BIN_HOME', '$CARGO_HOME/bin']
-```
-Bash and Zsh export the entries as a colon-separated string. Fish sets a path variable,
-so its entries are available individually and are joined with colons when exported.
-A colon inside an entry also separates paths in fish. Use `[]` for an empty path.
-
-#### Fish lists
-
-Use a nested TOML array for a fish list. Zshe reads the inner arrays in order.
-
-```toml
+CARGO_HOME = '~/.cargo'
+PATH = ['$CARGO_HOME/bin', '$PATH']
 OPTIONS = [['two words', 'host:port'], ['']]
 ```
 
-In fish, `count $OPTIONS` returns three. The first element contains a space,
-the second contains a colon, and the third is empty. Fish joins ordinary lists
-with spaces when exporting them to child processes. Use `[[]]` for a list with zero elements.
+In fish, a flat array makes a path variable even when its name does not end in `PATH`. Colons split entries, including an inherited `$PATH`. Fish joins path entries with colons when exporting to child processes. Use `[]` for an empty path.
 
-Bash and Zsh export the same example as `two words:host:port:`.
+A nested array makes an ordinary fish list, even for a name ending in `PATH`. Zshe flattens the inner arrays in order and preserves spaces, colons, and empty strings within elements. In the example, `count $OPTIONS` returns three. Fish joins its elements with spaces when exporting. Use `[[]]` for zero elements or `[['']]` for one empty element. Bash and Zsh export the example as `two words:host:port:`.
 
-#### Setting and unsetting variables
+## Expansions
 
-Sometimes all that matters is that a variable is set, and the exact value of the variable does not matter.
-**Zshe** has a shorthand for this.
-Just set a variable to `true`. *(This is equivalent to setting it to `"1"`)*
+Expansions are evaluated by the shell when it sources the generated script. Use TOML single-quoted strings to pass backslashes through to Zshe.
 
 ```toml
-HOMEBREW_NO_ANALYTICS = true  # Disable sending analytics when using Homebrew
+DATA_HOME = '~/.local/share'
+ASSETS = '${DATA_HOME}/assets'
+LABEL = 'build${BUILD_SUFFIX-}'
+SYSTEM = '$(uname -s)'
+PRICE = '\$5'
 ```
 
-In addition, you can set variables in the toml to `false` to unset them!
-This isn't syntactic sugar like setting variables' values to `true`; it's its own construct.
+- A leading `~` expands to the home directory at the start of a string or array element. Bash and Zsh also resolve `~user`. Zsh recognizes named directories defined with `hash -d`. Both shells keep the spelling of an unknown name.
+- `$NAME` and `${NAME}` expand a variable. Use `${NAME-}` or `${NAME:-}` for an optional value with an empty fallback, including under Bash or Zsh `set -u`. Bash and Zsh also accept positional references such as `${10}`.
+- `$(command)` runs in the selected shell when the script is sourced. Use configurations you trust. Parentheses inside the command can be nested. To pass an unmatched parenthesis through Zshe, escape it with a backslash.
+- In a TOML single-quoted string, `\$` gives a literal dollar sign, `\~` gives a literal leading tilde, and `\\` gives one backslash. TOML double-quoted strings require a second layer of escaping.
 
-As an example, the line `HOMEBREW_NO_ANALYTICS = false` in the `zshe.toml` file will
-expand to `unset -v HOMEBREW_NO_ANALYTICS` on **bash** and **zsh**, and to `set -ge HOMEBREW_NO_ANALYTICS` on **fish**.
+## Shell-specific values
 
-#### Shell-specific environment variables
-
-To set environment variables for only one shell, add a `.NAME` prefix after the name of the environment variable,
-where `NAME` is one of `bash`, `zsh`, or `fish`.
-These environment variables will only be added if the given shell is used.
-
-As an example, these lines make `$HISTFILE` be set to different values between different shells,
-and to have `$ZSH_CACHE_DIR` only be set in **zsh**, do this:
+Append `.bash`, `.zsh`, or `.fish` to choose a value for one shell. Use `._` as the fallback for any other supported shell. If neither the shell nor a fallback matches, Zshe skips that variable.
 
 ```toml
-HISTFILE.bash = '$XDG_STATE_HOME/bash_history'
-HISTFILE.zsh = '$XDG_STATE_HOME/zsh_history'
-
-ZSH_CACHE_DIR.zsh = '$XDG_CACHE_HOME/oh-my-zsh'
+EDITOR.fish = 'micro'
+EDITOR._ = 'nano'
+HISTFILE.bash = '~/.bash_history'
+HISTFILE.zsh = '~/.zsh_history'
 ```
 
-You can use `._` instead of using a shell name to specify a default if an option doesn't apply to any of the shells.
-For example, these lines set the `$EDITOR` to `nano` on **bash**, but [`micro`][micro] on everything else:
-
-```toml
-EDITOR.bash = '$(which nano)'
-EDITOR._ = '$(which micro)'
-```
-
-### Next steps
-
-Once you've made an `zshe.toml` file, you're ready to add `zshe` to your shells.
-[Continue to the next section](cli.md) to learn how.
-
-
-[TOML]: https://toml.io/en/
-[micro]: https://micro-editor.github.io/
+Older files can use tables such as `[shell.fish]`. Zshe applies these after the regular assignments and emits a deprecation warning. Use `NAME.fish` for new entries.

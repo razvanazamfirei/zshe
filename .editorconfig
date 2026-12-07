@@ -7,8 +7,5 @@ indent_size = 4
 indent_style = space
 insert_final_newline = true
 
-[{*.md,*.yml}]
+[{*.md,*.yaml,*.yml}]
 indent_size = 2
-
-[docs/{CNAME,.nojekyll}]
-insert_final_newline = false

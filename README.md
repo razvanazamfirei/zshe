@@ -1,48 +1,45 @@
 # Zshe
 
-One environment file for Bash, Zsh, and fish.
-Zshe continues [Xshe](https://github.com/superatomic/xshe), the original project by Ethan Kinnear.
+Set environment variables for Bash, Zsh, and fish from one TOML file. Zshe reads the file in order and prints a script for the shell you choose. It continues [Xshe], originally written by Ethan Kinnear.
 
 ## Install
 
-```sh
-cargo install --locked zshe
-```
+Install from GitHub with Cargo and Rust 1.89 or later.
 
-To install the development version, follow the [GitHub installation instructions](https://github.com/razvanazamfirei/zshe/blob/main/docs/install.md#from-github).
+```sh
+cargo install --locked --git https://github.com/razvanazamfirei/zshe --branch main zshe
+```
 
 ## Configure your shells
 
-Create `~/.config/zshe.toml` with the variables you want to share. Use a flat array for a search path or a nested array for a fish list.
+Create `~/.config/zshe.toml`. Here, all three shells add Cargo to the search path. In fish, `OPTIONS` also contains two list elements, each with its original punctuation and spacing.
 
 ```toml
 CARGO_HOME = '~/.cargo'
-EDITOR = 'nano'
 PATH = ['$CARGO_HOME/bin', '$PATH']
+EDITOR = 'nano'
 OPTIONS.fish = [['two words', 'host:port']]
 ```
 
-Add the line for your shell to its startup file.
+Run `zshe bash`, `zshe zsh`, or `zshe fish` to preview the generated assignments. To load them automatically, add the line for your shell to its startup file.
 
 | Shell | Startup file | Line to add |
 | --- | --- | --- |
-| Bash | `~/.bash_profile` | `eval "$(zshe bash)"` |
+| Bash (login) | `~/.bash_profile` | `eval "$(zshe bash)"` |
 | Zsh | `~/.zshenv` | `eval "$(zshe zsh)"` |
-| fish | `~/.config/fish/config.fish` | `zshe fish \| source` |
+| fish 3.4+ | `~/.config/fish/config.fish` | `zshe fish \| source` |
 
-See the [configuration reference](https://github.com/razvanazamfirei/zshe/blob/main/docs/config_file.md), [CLI guide](https://github.com/razvanazamfirei/zshe/blob/main/docs/cli.md), and [installation instructions](https://github.com/razvanazamfirei/zshe/blob/main/docs/install.md). Report bugs and request features in the [issue tracker](https://github.com/razvanazamfirei/zshe/issues).
+The [configuration reference] covers paths, fish lists, shell overrides, and expansions. The [CLI guide] explains input files, standard input, and diagnostics. For other installation options or an existing Xshe setup, see the [installation guide].
 
-## License
+## License and contributions
 
-Licensed under either of
+Zshe is available under the [MIT license] or [Apache License 2.0], at your option. Contributions are dual licensed under those terms unless you explicitly state otherwise. See the [contributing guide] or [open an issue].
 
-* [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0)
-* [MIT license](https://opensource.org/licenses/MIT)
-
-at your option.
-
-### Contribution
-
-Unless you explicitly state otherwise, any contribution intentionally submitted
-for inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any
-additional terms or conditions.
+[Xshe]: https://github.com/superatomic/xshe
+[configuration reference]: https://github.com/razvanazamfirei/zshe/blob/main/docs/config_file.md
+[CLI guide]: https://github.com/razvanazamfirei/zshe/blob/main/docs/cli.md
+[installation guide]: https://github.com/razvanazamfirei/zshe/blob/main/docs/install.md
+[MIT license]: https://github.com/razvanazamfirei/zshe/blob/main/LICENSE-MIT
+[Apache License 2.0]: https://github.com/razvanazamfirei/zshe/blob/main/LICENSE-APACHE
+[contributing guide]: https://github.com/razvanazamfirei/zshe/blob/main/CONTRIBUTING.md
+[open an issue]: https://github.com/razvanazamfirei/zshe/issues

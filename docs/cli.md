@@ -1,91 +1,37 @@
-### Sourcing the `zshe.toml` file
+# CLI guide
 
-Put the line corresponding to your shell in whatever file runs when loading environment variables.
-For **bash**, this is `~/.bash_profile`, for **zsh**, this is `~/.zshenv`,
-and for **fish**, this is `~/.config/fish/config.fish`.
+Run `zshe <bash|zsh|fish>` to print the assignments for that shell. Preview the script before adding it to a startup file.
 
-#### Bash
-```bash
-# Goes in ~/.bash_profile, ~/.profile, etc.
-eval "$(zshe bash)"
+## Load the script at startup
+
+| Shell | Add this line | Startup file |
+| --- | --- | --- |
+| Bash | `eval "$(zshe bash)"` | `~/.bash_profile` for login shells, or `~/.bashrc` for interactive non-login shells |
+| Zsh | `eval "$(zshe zsh)"` | `~/.zshenv` |
+| fish 3.4+ | `zshe fish \| source` | `~/.config/fish/config.fish` |
+
+The startup file must be able to find the executable before it loads your configuration. You can use its full path, for example `eval "$("$HOME/.cargo/bin/zshe" bash)"` in Bash.
+
+## Select an input
+
+With no input option, Zshe reads the file named by `ZSHE_CONFIG` when it is nonempty. Otherwise it reads `$XDG_CONFIG_HOME/zshe.toml` if `XDG_CONFIG_HOME` is an absolute path, or `~/.config/zshe.toml` by default.
+
+Choose one explicit input to override that lookup.
+
+| Input | Example |
+| --- | --- |
+| File (`-f`, `--file`) | `zshe zsh --file ./work.toml` |
+| TOML string (`-t`, `--text`, `--toml`) | `zshe bash --text "EDITOR = 'nano'"` |
+| Standard input (`-p`, `--pipe`) | `zshe fish --pipe < work.toml` |
+
+`--file -` and `ZSHE_CONFIG=-` also read standard input. Run `zshe --help` for the option list or `zshe --version` for the installed version.
+
+## Diagnostics
+
+Zshe writes the generated script to standard output and diagnostics to standard error. The default level shows warnings and errors. Use `-q` for errors only, `-qq` to silence diagnostics, `-v` for informational messages, `-vv` for debug output, or `-vvv` for a trace.
+
+A configuration or input error produces a nonzero exit status. To save the generated script and check success before sourcing it, use the generator’s exit status directly.
+
+```sh
+zshe bash --file ./work.toml > ./work-env.sh && . ./work-env.sh
 ```
-
-#### Zsh
-```zsh
-# Goes in ~/.zshenv (recommended), ~/.zprofile, etc.
-eval "$(zshe zsh)"
-```
-
-#### Fish
-
-Use fish 3.4 or later for quoted command substitutions.
-
-```fish
-# Goes in ~/.config/fish/config.fish
-zshe fish | source
-```
-
-### Use without `zshe` on `PATH`
-If `zshe` isn't on your `PATH` (this is the cause of the error `command not found: zshe`),
-you will have to manually type out the location:
-```shell
-eval "$(/path/to/zshe bash)"
-```
-
-### Options
-
-#### Using `--file` (or `-f`)
-
-Set `ZSHE_CONFIG` to change the default configuration file. An explicit
-`--file`, `--text`, or `--pipe` takes precedence.
-
-Without an override, zshe reads `$XDG_CONFIG_HOME/zshe.toml` when
-`XDG_CONFIG_HOME` is an absolute path. Otherwise it reads `~/.config/zshe.toml`.
-
-To specify a custom file that is not located at `~/.config/zshe.toml`, pass the `--file` option, like so:
-
-```bash
-eval "$(zshe bash --file ~/some/other/location.toml)"
-```
-
-#### Using `--text` (or `-t`)
-
-To directly specify TOML to parse as a config file, use `--text`.
-
-For example, this line directly parses the provided line and converts it to bash:
-```bash
-zshe bash --text "BIN_HOME = '~/.local/bin'"
-```
-
-#### Using `--pipe` (or `-p`)
-
-To pass a TOML configuration from the standard input, use `--pipe`.
-
-As an example, this command concatenates two files named
-`global_zshe.toml` and `user_zshe.toml` by using `cat`,
-and then pipes the output into `zshe` to be parsed:
-
-```shell
-cat global_zshe.toml user_zshe.toml | zshe bash --pipe
-```
-
-#### Other CLI options
-
-##### Output verbosity
-
-You can control how much info is displayed when `zshe` is run.
-The default behavior is to only display errors and warnings.
-
-While this behavior is recommended, you can customize it by using the following flags:
-
-* `-qq` silences all output (this silences errors and is not advised)
-* `-q` or `--quiet` shows only errors and hides warnings
-* `-v` or `--verbose` shows info messages
-* `-vv` shows debug logs
-* `-vvv` shows trace logs
-
-##### Help and version information
-
-Run `zshe --help` to display command usage.
-
-Run `zshe --version` to display version information.

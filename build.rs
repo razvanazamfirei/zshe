@@ -15,50 +15,27 @@ use crate::cli::Cli;
 use clap::CommandFactory;
 use clap_complete::{Shell, generate_to};
 use clap_mangen::Man;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::{env, fs, io};
 
 #[path = "src/cli.rs"]
 mod cli;
 
-// Adapted from https://rust-cli.github.io/book/in-depth/docs.html
-
 fn main() -> io::Result<()> {
-    println!("cargo:rerun-if-changed=src/cli.rs");
+    println!("cargo::rerun-if-changed=src/cli.rs");
+    println!("cargo::rerun-if-changed=build.rs");
+    let name = env!("CARGO_PKG_NAME");
 
     // Avoid loading unused system frameworks on every macOS shell startup.
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        println!("cargo::rustc-link-arg-bin=zshe=-Wl,-dead_strip_dylibs");
+        println!("cargo::rustc-link-arg-bin={name}=-Wl,-dead_strip_dylibs");
     }
 
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").ok_or(io::ErrorKind::NotFound)?);
-
-    generate_man(&out_dir)?;
-    generate_completion(&out_dir)?;
-
-    Ok(())
-}
-
-fn generate_completion(out_dir: &Path) -> io::Result<()> {
-    // We generate Elvish shell completion for anyone who wants to manually install it,
-    // but Homebrew is unable to install Elvish shell completion.
-    let shells = &[Shell::Bash, Shell::Elvish, Shell::Fish, Shell::Zsh];
-
-    for shell in shells {
-        let mut cmd = Cli::command();
-        generate_to(*shell, &mut cmd, "zshe", out_dir)?;
+    let mut man_page = fs::File::create(out_dir.join(format!("{name}.1")))?;
+    Man::new(Cli::command()).render(&mut man_page)?;
+    for shell in [Shell::Bash, Shell::Elvish, Shell::Fish, Shell::Zsh] {
+        generate_to(shell, &mut Cli::command(), name, &out_dir)?;
     }
-    Ok(())
-}
-
-fn generate_man(out_dir: &Path) -> io::Result<()> {
-    let cmd = Cli::command();
-
-    // Generate Man File
-    let man = Man::new(cmd);
-    let mut buffer: Vec<u8> = Default::default();
-    man.render(&mut buffer)?;
-
-    fs::write(out_dir.join("zshe.1"), buffer)?;
     Ok(())
 }

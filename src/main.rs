@@ -11,20 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! # Zshe
-//! Set **Sh**ell **E**nvironment variables across multiple shells.
-//! View the README (`README.md`) for more information.
-//!
-//! ## License
-//!
-//! Licensed under either of
-//!
-//! * Apache License, Version 2.0 (`LICENSE-APACHE` or <http://www.apache.org/licenses/LICENSE-2.0>)
-//! * MIT license (`LICENSE-MIT` or <http://opensource.org/licenses/MIT>)
-//!
-//! at your option.
-
-#![forbid(unsafe_code)]
+#![doc = include_str!("../README.md")]
 
 mod cli;
 mod convert;

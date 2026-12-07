@@ -13,22 +13,16 @@ categories = ["command-line-utilities", "config", "parsing"]
 license = "MIT OR Apache-2.0"
 include = ["/src/", "/tests/", "/build.rs", "/README.md", "/LICENSE-*", "/docs/*.md"]
 
-[badges]
-maintenance = { status = "actively-developed" }
-
-[profile.release]
-lto = "thin"
-
 [dependencies]
 clap = { version = "4.6", features = ["derive", "wrap_help"] }
 clap-verbosity-flag = "3"
-exitcode = "1.1.2"
-toml = { version = "1.2", default-features = false, features = ["std", "parse", "preserve_order"] }
-indexmap = "2.14.2"
-human-panic = "2.0.8"
-log = "0.4.35"
-env_logger = { version = "0.11.12", default-features = false, features = ["auto-color"] }
 dirs = "7"
+env_logger = { version = "0.11.12", default-features = false, features = ["auto-color"] }
+exitcode = "1.1.2"
+human-panic = "2.0.8"
+indexmap = "2.14.2"
+log = "0.4.35"
+toml = { version = "1.2", default-features = false, features = ["std", "parse", "preserve_order"] }
 
 [dev-dependencies]
 indoc = "2.0.8"
@@ -38,5 +32,11 @@ pretty_assertions = "1.4.1"
 [build-dependencies]
 clap = { version = "4.6", features = ["derive", "wrap_help"] }
 clap-verbosity-flag = "3"
-clap_mangen = "0.3"
 clap_complete = "4.6"
+clap_mangen = "0.3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = "thin"

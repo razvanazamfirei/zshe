@@ -1,9 +1,9 @@
 # Zshe documentation
 
-Zshe generates Bash, Zsh, and fish assignments from a single `zshe.toml` file.
+Zshe generates Bash, Zsh, and fish assignments from a single `zshe.toml` file. Start with the [working example in the README](../README.md#configure-your-shells).
 
-1. [Install Zshe](install.md) with Cargo.
-2. [Configure your variables](config_file.md), including search paths, fish lists, and shell-specific settings.
-3. [Load the generated script](cli.md) in each shell’s startup file.
-
-[Source code and issues](https://github.com/razvanazamfirei/zshe)
+| Guide | Topics |
+| --- | --- |
+| [Installation](install.md) | Install with Cargo, verify the binary, switch from Xshe |
+| [Configuration reference](config_file.md) | Values, expansion, search paths, fish lists, and shell-specific settings |
+| [CLI guide](cli.md) | Select an input, load the script at startup, and control diagnostics |
